@@ -20,6 +20,12 @@
   let TIMER = null;
   const stopTimer = () => { clearInterval(TIMER); TIMER = null; };
 
+  // 참석인원 자동: 교육 서명한 사람 + 종이 서명용으로 등록한 사람
+  function attendCount(ps) {
+    const a = (ps || []).filter(p => p.docs.edu || p.via === '직원');
+    const n = g => a.filter(p => p.gender === g).length;
+    return { t: a.length || '', m: n('남') || '', f: n('여') || '' };
+  }
   function blankEdu(ctx, projectId) {
     return { projectId: projectId || '', eduDate: K.today(), timeFrom: '', timeTo: '', place: '구식당동 휴게실', kinds: [6], types: [], lines2: EL.autoLines([]), lines2Auto: true,
       counts: {}, countNote: '', materials: { plan: true }, matEtc: '', instructor: { name: ctx.me.name, title: '', etc: '' }, evalText: '', special: '', driverWork: '' };
@@ -101,7 +107,7 @@
           <tr><th>근로자수</th><td>${cnt('workers', 't')}</td><td>${cnt('workers', 'm')}</td><td>${cnt('workers', 'f')}</td></tr>
           <tr><th>대상인원</th><td>${cnt('target', 't')}</td><td>${cnt('target', 'm')}</td><td>${cnt('target', 'f')}</td></tr>
           <tr><th>참석인원</th><td>${cnt('attend', 't')}</td><td>${cnt('attend', 'm')}</td><td>${cnt('attend', 'f')}</td></tr></tbody></table>
-        <p class="hint">참석인원 「계」를 비워 두면 교육 서명한 사람 수가 자동으로 들어갑니다.</p>
+        <p class="hint">참석인원을 비워 두면 참석자 명단(서명·종이 등록)에서 계·남·여가 자동으로 들어갑니다.</p>
         <label class="fld"><span>비고</span><input data-k="countNote" value="${esc(d.countNote)}"></label>
         <div class="fld"><span>교육자료 <small class="muted">고른 칸에 ○</small></span>
           <div class="pick">${[['plan', '교안'], ['tp', 'TP'], ['vtr', 'VTR'], ['etc', '기타']].map(([k, s]) => `<label class="check" style="margin:0"><input type="checkbox" data-mat="${k}" ${d.materials[k] ? 'checked' : ''}><span>${s}</span></label>`).join('')}
@@ -153,7 +159,7 @@
     v.querySelector('#edAuto').onclick = () => { d.lines2Auto = true; syncAuto(); preview(); };
     v.querySelectorAll('[data-save]').forEach(b => {
       b.onclick = async () => {
-        if (!d.eduDate) return alert('교육일을 입력하세요.');
+        if (K.markNeed(v, d.eduDate ? [] : [[v.querySelector('[data-k="eduDate"]'), '교육일을 입력하세요.']])) return;
         const btns = v.querySelectorAll('[data-save]'); btns.forEach(x => { x.disabled = true; });
         try {
           const body = Object.assign({}, d); ['people', 'appr', 'links', 'project', 'locked'].forEach(k => delete body[k]);
@@ -178,12 +184,9 @@
     function people() { return (r.people || []).slice().sort((a, b) => String((a.docs.edu || {}).at || a.at).localeCompare(String((b.docs.edu || {}).at || b.at))); }
     function sheets() {
       const ps = people();
-      const signedEdu = ps.filter(p => p.docs.edu).length;
       const out = [];
-      out.push(['journal', EL.journal(r, { appr: pick.blank ? {} : r.appr, attendCount: signedEdu || '' })]);
-      const chunks = [];
-      for (let i = 0; i < Math.max(1, ps.length); i += EL.ROSTER_PER_PAGE) chunks.push(ps.slice(i, i + EL.ROSTER_PER_PAGE));
-      chunks.forEach(c => out.push(['roster', EL.roster(r, c, { blank: pick.blank })]));
+      out.push(['journal', EL.journal(r, { appr: pick.blank ? {} : r.appr, attend: attendCount(ps) })]);
+      EL.rosterPages(r, ps, { blank: pick.blank }).forEach(h => out.push(['roster', h]));
       const pl = ps.filter(p => p.docs.pledge || p.via === '직원');
       (pl.length ? pl : [null]).forEach(p => out.push(['pledge', EL.pledge(r, p, { blank: pick.blank, date: p ? '' : r.eduDate })]));
       ps.filter(p => p.driver && (p.docs.driver || p.via === '직원')).forEach(p => out.push(['driver', EL.driver(r, p, { blank: pick.blank })]));
@@ -235,7 +238,7 @@
             <div style="overflow-x:auto;margin-top:10px"><table class="ed-tbl">
               <thead><tr><th>소속 · 성명</th><th>운전원</th><th>교육 참석</th><th>서약서</th><th>운전원 확인서</th><th></th></tr></thead><tbody>
               ${ps.length ? ps.map(p => `<tr>
-                <td><b>${esc(p.name)}</b><div class="muted small">${esc(p.org)}${p.phone ? ' · ' + esc(p.phone) : ''}</div></td>
+                <td><b>${esc(p.name)}</b>${p.gender ? ` <span class="muted small">(${esc(p.gender)})</span>` : ''}<div class="muted small">${esc(p.org)}${p.phone ? ' · ' + esc(p.phone) : ''}</div></td>
                 <td>${p.driver ? `${esc(p.equip.kind)}<div class="muted small">${esc(p.equip.no)}</div>` : '<span class="muted">—</span>'}</td>
                 <td>${statusCell(p, 'edu')}</td><td>${statusCell(p, 'pledge')}</td><td>${statusCell(p, 'driver')}</td>
                 <td>${canEdit ? `<button class="link" data-delp="${esc(p.pid)}">지우기</button>` : ''}</td></tr>`).join('')
@@ -246,10 +249,12 @@
                 <label class="fld"><span>소속(업체)</span><input id="apOrg" list="apOrgs"></label>
                 <label class="fld"><span>성명</span><input id="apName"></label>
                 <label class="fld"><span>연락처 (선택)</span><input id="apPhone" inputmode="tel"></label>
+                <label class="fld"><span>성별</span><select id="apGen"><option value="">(선택)</option><option>남</option><option>여</option></select></label>
                 <label class="check" style="margin-bottom:10px"><input type="checkbox" id="apDrv"><span>건설기계 운전원</span></label>
               </div>
               <div class="grid4" id="apEq" style="display:none">
-                <label class="fld"><span>장비명</span><select id="apKind">${EL.EQUIP_KINDS.map(k => `<option>${k}</option>`).join('')}</select></label>
+                <label class="fld"><span>장비명</span><select id="apKind" onchange="this.nextElementSibling.style.display=this.value==='기타'?'':'none'">${EL.EQUIP_KINDS.map(k => `<option>${k}</option>`).join('')}</select>
+                  <input id="apKindEtc" placeholder="장비명 직접 입력" style="margin-top:6px;display:none"></label>
                 <label class="fld"><span>차량번호</span><input id="apNo"></label>
                 <label class="fld"><span>공종명</span><input id="apWork" value="${esc(r.driverWork || '')}"></label>
               </div>
@@ -325,8 +330,14 @@
       if (drv) drv.onchange = () => { $('#apEq').style.display = drv.checked ? '' : 'none'; };
       const add = $('#apAdd');
       if (add) add.onclick = async () => {
-        const person = { org: $('#apOrg').value, name: $('#apName').value, phone: $('#apPhone').value, driver: drv.checked,
-          equip: { kind: $('#apKind').value, no: $('#apNo').value, work: $('#apWork').value } };
+        const person = { org: $('#apOrg').value.trim(), name: $('#apName').value.trim(), phone: $('#apPhone').value, gender: $('#apGen').value, driver: drv.checked,
+          equip: { kind: $('#apKind').value === '기타' ? $('#apKindEtc').value.trim() : $('#apKind').value, no: $('#apNo').value.trim(), work: $('#apWork').value } };
+        const need = [];
+        if (!person.org) need.push([$('#apOrg'), '소속(업체)을 입력하세요.']);
+        if (!person.name) need.push([$('#apName'), '성명을 입력하세요.']);
+        if (person.driver && !person.equip.kind) need.push([$('#apKindEtc'), '장비명을 적으세요.']);
+        if (person.driver && !person.equip.no) need.push([$('#apNo'), '차량번호를 입력하세요.']);
+        if (K.markNeed(v, need)) return;
         add.disabled = true;
         try { await window.api('addEduPerson', ctx.token, r.id, person); await reload(false); } catch (e) { ctx.fail(e); add.disabled = false; }
       };
@@ -431,10 +442,15 @@
           <datalist id="esOrgs">${vendors.map(s => `<option value="${esc(s)}">`).join('')}</datalist>
           <label class="fld"><span>성명</span><input id="esName" value="${esc(person.name || '')}" maxlength="20" autocomplete="name"></label>
           <label class="fld"><span>연락처</span><input id="esPhone" type="tel" value="${esc(person.phone || '')}" autocomplete="tel" placeholder="010-0000-0000"></label>
+          <div class="fld" id="esGenBox"><span>성별</span><div class="es-gender">${['남', '여'].map(g => `<label><input type="radio" name="esGen" value="${g}" ${person.gender === g ? 'checked' : ''}> ${g}</label>`).join('')}</div></div>
           <label class="es-chk"><input type="checkbox" id="esDrv" ${person.driver ? 'checked' : ''}><span><b>건설기계 운전원입니다</b><br><small class="muted">덤프트럭·굴삭기·지게차·크레인 등 장비를 운전하는 분</small></span></label>
           <div id="esEq" style="${person.driver ? '' : 'display:none'}">
+            ${(info.equips || []).length ? `<label class="fld"><span>등록된 장비에서 고르기 <small class="muted">착공 전에 받은 장비 서류</small></span><select id="esPick"><option value="">(목록에 없음 — 아래에 직접 입력)</option>
+              ${info.equips.map((q, i) => `<option value="${i}" ${q.no === eq.no ? 'selected' : ''}>${esc(q.kind)} · ${esc(q.no)}${q.driver ? ' (운전원 ' + esc(q.driver) + ')' : ''}</option>`).join('')}</select></label>
+              <div id="esWarn" class="muted small"></div>` : ''}
             <div class="grid2">
-              <label class="fld"><span>장비명</span><select id="esKind">${EL.EQUIP_KINDS.map(k => `<option ${k === eq.kind ? 'selected' : ''}>${k}</option>`).join('')}${eq.kind && EL.EQUIP_KINDS.indexOf(eq.kind) < 0 ? `<option selected>${esc(eq.kind)}</option>` : ''}</select></label>
+              <label class="fld"><span>장비명</span><select id="esKind">${EL.EQUIP_KINDS.map(k => `<option ${k === eq.kind || (k === '기타' && eq.kind && EL.EQUIP_KINDS.indexOf(eq.kind) < 0) ? 'selected' : ''}>${k}</option>`).join('')}</select>
+                <input id="esKindEtc" value="${eq.kind && EL.EQUIP_KINDS.indexOf(eq.kind) < 0 ? esc(eq.kind) : ''}" placeholder="장비명 직접 입력 (예: 펌프카)" style="margin-top:6px;${eq.kind && EL.EQUIP_KINDS.indexOf(eq.kind) < 0 ? '' : 'display:none'}"></label>
               <label class="fld"><span>차량번호</span><input id="esNo" value="${esc(eq.no || '')}" placeholder="예) 12가3456"></label>
             </div>
             <label class="fld"><span>공종명</span><input id="esWork" value="${esc(eq.work || info.driverWork || '')}" placeholder="예) 토목공사"></label>
@@ -445,12 +461,36 @@
         </div>`;
       const $ = s => v.querySelector(s);
       $('#esDrv').onchange = e => { $('#esEq').style.display = e.target.checked ? '' : 'none'; };
+      const kindSync = () => { $('#esKindEtc').style.display = $('#esKind').value === '기타' ? '' : 'none'; };
+      $('#esKind').onchange = kindSync;
+      const pk = $('#esPick');
+      const warn = () => {
+        const q = pk && pk.value !== '' ? info.equips[+pk.value] : null, w = $('#esWarn');
+        if (w) w.innerHTML = q && q.driver && q.driver !== $('#esName').value.trim() ? `<b style="color:var(--warn)">⚠ 장비 서류의 운전원(${esc(q.driver)})과 이름이 다릅니다. 담당자에게 알려 주세요.</b>` : '';
+      };
+      if (pk) pk.onchange = () => {
+        const q = pk.value !== '' ? info.equips[+pk.value] : null;
+        if (q) {
+          const ks = $('#esKind'), inList = EL.EQUIP_KINDS.indexOf(q.kind) >= 0;
+          ks.value = inList ? q.kind : '기타'; $('#esKindEtc').value = inList ? '' : q.kind; kindSync();
+          $('#esNo').value = q.no; if (q.work) $('#esWork').value = q.work;
+          if (q.vendor && !$('#esOrg').value.trim()) $('#esOrg').value = q.vendor;
+        }
+        warn();
+      };
+      $('#esName').addEventListener('input', warn); warn();
       $('#esNext').onclick = () => {
-        const p = { org: $('#esOrg').value.trim(), name: $('#esName').value.trim(), phone: $('#esPhone').value.trim(), driver: $('#esDrv').checked, agree: $('#esAgree').checked };
-        if (p.driver) p.equip = { kind: $('#esKind').value, no: $('#esNo').value.trim(), work: $('#esWork').value.trim() };
-        if (!p.org || !p.name) return toastMsg('소속과 성명을 입력하세요.');
-        if (p.driver && !p.equip.no) return toastMsg('차량번호를 입력하세요.');
-        if (!p.agree) return toastMsg('개인정보 수집·이용에 동의해 주세요.');
+        const g = v.querySelector('input[name="esGen"]:checked');
+        const p = { org: $('#esOrg').value.trim(), name: $('#esName').value.trim(), phone: $('#esPhone').value.trim(), gender: g ? g.value : '', driver: $('#esDrv').checked, agree: $('#esAgree').checked };
+        if (p.driver) p.equip = { kind: $('#esKind').value === '기타' ? $('#esKindEtc').value.trim() : $('#esKind').value, no: $('#esNo').value.trim(), work: $('#esWork').value.trim() };
+        const need = [];
+        if (!p.org) need.push([$('#esOrg'), '소속(업체)을 입력하세요.']);
+        if (!p.name) need.push([$('#esName'), '성명을 입력하세요.']);
+        if (!p.gender) need.push([$('#esGenBox'), '성별을 고르세요.']);
+        if (p.driver && !p.equip.kind) need.push([$('#esKindEtc'), '장비명을 적으세요.']);
+        if (p.driver && !p.equip.no) need.push([$('#esNo'), '차량번호를 입력하세요.']);
+        if (!p.agree) need.push([$('#esAgree'), '개인정보 수집·이용에 동의해 주세요.']);
+        if (K.markNeed(v, need)) return;
         person = p;
         const keep = Object.assign({}, p); delete keep.agree;
         ls.set('edu_me_' + id, JSON.stringify(keep)); ls.set('edu_me', JSON.stringify({ org: p.org, name: p.name, phone: p.phone }));

@@ -111,6 +111,29 @@
     return false;
   }
 
-  window.Kit = { lockEditable, DONE_TIMES, doneTimeOptions, fmtDoneTime, TYPES, typeById, esc, nl, pad, today, STATUSES, GAS_ROUNDS, setPath, getPath, fillGasTimes,
+  /* 필수 입력 표시 (2026-12-05): 빈 칸을 빨간 테두리 + 안내 글로 표시하고 첫 칸으로 이동. 입력하면 표시가 사라짐
+   *  list: [[요소, '안내 문구'], …] — 요소를 감싼 .fld / .chips / .es-chk 칸에 표시 */
+  function markNeed(root, list) {
+    (root || document).querySelectorAll('.need-msg').forEach(e => e.remove());
+    (root || document).querySelectorAll('.need').forEach(e => e.classList.remove('need'));
+    list.forEach(([el, msg]) => {
+      if (!el) return;
+      const box = el.closest('.fld, .chips, .es-chk, .need-box') || el;
+      box.classList.add('need');
+      const m = document.createElement('div'); m.className = 'need-msg'; m.textContent = '⚠ ' + msg;
+      box.appendChild(m);
+      const clear = () => { box.classList.remove('need'); m.remove(); };
+      box.addEventListener('input', clear, { once: true }); box.addEventListener('change', clear, { once: true });
+    });
+    const first = list.find(x => x[0]);
+    if (first) {
+      first[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+      try { if (/INPUT|SELECT|TEXTAREA/.test(first[0].tagName)) first[0].focus({ preventScroll: true }); } catch (e) { /* 무시 */ }
+      const t = document.getElementById('toast');
+      if (t) { t.textContent = `빨간 칸 ${list.length}곳을 채워 주세요.`; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => { t.style.display = 'none'; }, 3500); }
+    }
+    return list.length;
+  }
+  window.Kit = { markNeed, lockEditable, DONE_TIMES, doneTimeOptions, fmtDoneTime, TYPES, typeById, esc, nl, pad, today, STATUSES, GAS_ROUNDS, setPath, getPath, fillGasTimes,
     blankDraft, rememberPeople, ensureSheet, normalize, copyOf, recNo, linkedOn, fmtWorkTime };
 })();

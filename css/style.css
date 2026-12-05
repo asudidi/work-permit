@@ -290,3 +290,37 @@ table.logt td { vertical-align: top; }
 .es-doc ul, .es-rules { margin: 4px 0 8px; padding-left: 20px; }
 .es-say { font-weight: 700; margin: 12px 0 6px; }
 @media print { .ed-right { position: static; } }
+/* 필수 입력 표시 */
+.need { position: relative; border-radius: 8px; outline: 2px solid var(--bad); outline-offset: 3px; background: #fdecea66; }
+.need input, .need select, .need textarea { border-color: var(--bad); box-shadow: 0 0 0 2px #c0392b33; }
+.need-msg { color: var(--bad); font-size: 13px; font-weight: 700; margin: 4px 0 2px; }
+.es-gender { display: flex; gap: 8px; }
+.es-gender label { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px; border: 1.5px solid var(--line); border-radius: 10px; font-size: 16px; cursor: pointer; }
+.es-gender label:has(input:checked) { border-color: var(--pri); background: #eef4fc; font-weight: 700; }
+/* 필수 입력 표시 (2026-12-05) */
+.need { position: relative; border-radius: 8px; outline: 2px solid var(--bad); outline-offset: 3px; background: #fdecea66; }
+.need input, .need select, .need textarea { border-color: var(--bad); box-shadow: 0 0 0 2px #c0392b33; }
+.need-msg { color: var(--bad); font-size: 13px; font-weight: 700; margin: 4px 0 2px; }
+.es-gender { display: flex; gap: 8px; }
+.es-gender label { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px; border: 1.5px solid var(--line); border-radius: 10px; font-size: 16px; cursor: pointer; }
+.es-gender label:has(input:checked) { border-color: var(--pri); background: #eef4fc; font-weight: 700; }
+/* 장비 서류 (2026-12-05) */
+.eq-st { display: inline-block; padding: 3px 10px; border-radius: 12px; font-size: 12.5px; font-weight: 700; white-space: nowrap; vertical-align: middle; }
+.eq-st.ok { background: #e3f4ea; color: #146b39; }
+.eq-st.bad { background: #fbe7e5; color: #9b2a1e; }
+.eq-chk { display: flex; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.eq-chk span { flex: 1; }
+.eq-chk input { width: 90px; text-align: center; }
+table.eq-risk th, table.eq-risk td { padding: 4px; }
+table.eq-risk textarea { min-height: 0; }
+.eq-att { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.eq-att-h { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.eq-file { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 4px 0 0 12px; font-size: 14px; }
+/* 도면 편집기 (2026-12-05) */
+.mk-tools { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.mk-tool { display: inline-flex; align-items: center; gap: 5px; padding: 7px 11px; border: 1px solid #c9d3de; border-radius: 8px; background: #fff; font: inherit; font-size: 13.5px; color: var(--ink); cursor: pointer; min-height: 38px; }
+.mk-tool.on { background: var(--pri); border-color: var(--pri); color: #fff; }
+.mk-tool.on b { color: #fff !important; }
+.mk-help { margin: 2px 0 6px; min-height: 18px; }
+.mk-box { position: relative; width: 100%; aspect-ratio: 1470 / 620; border: 2px solid #1d2733; border-radius: 4px; overflow: hidden; touch-action: none; user-select: none; background: #fff; }
+.mk-thumb { position: relative; width: 100%; max-width: 560px; aspect-ratio: 1470 / 620; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; margin: 6px 0; }

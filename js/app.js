@@ -80,7 +80,7 @@
 
   /* ---------- 공통 레이아웃 ---------- */
   function shell(active) {
-    const tabs = [['projects', '공사 목록'], ['list', '허가서 대장'], ['new', '새 허가서'], ['edu', '안전교육'], ...(isAdmin() ? [['logs', '기록(로그)'], ['users', '가입 관리']] : [])];
+    const tabs = [['projects', '공사 목록'], ['list', '허가서 대장'], ['new', '새 허가서'], ['edu', '안전교육'], ['equip', '장비 서류'], ...(isAdmin() ? [['logs', '기록(로그)'], ['users', '가입 관리']] : [])];
     app.innerHTML = `
       <header class="top">
         <h1>${esc(SITE())}</h1>
@@ -371,12 +371,12 @@
     });
 
     function save() {
-      const errs = [];
-      if (!d.types.length) errs.push('허가서 종류를 하나 이상 고르세요.');
-      if (d.noMode === 'manual' && !(d.no || '').trim()) errs.push('발행번호를 입력하세요. (비워서 인쇄하려면 「빈칸」을 고르세요)');
-      if (!d.area && !d.equipName) errs.push('작업지역 또는 장치명을 입력하세요.');
-      if (!d.summary && !d.title) errs.push('공사명 또는 작업개요를 입력하세요.');
-      if (errs.length) { alert(errs.join('\n')); return; }
+      const q = sel => view.querySelector(sel), need = [];
+      if (!d.types.length) need.push([q('.chips'), '허가서 종류를 하나 이상 고르세요.']);
+      if (d.noMode === 'manual' && !(d.no || '').trim()) need.push([q('[data-bind="no"]'), '발행번호를 입력하세요. (비워서 인쇄하려면 「빈칸」)']);
+      if (!d.area && !d.equipName) need.push([q('[data-bind="area"]'), '작업지역(또는 장치명)을 입력하세요.']);
+      if (!d.summary && !d.title) need.push([q('[data-bind="summary"]'), '작업개요(또는 공사명)를 입력하세요.']);
+      if (K.markNeed(view, need)) return;
       Object.keys(d.sheets).forEach(k => { if (!d.types.includes(k)) delete d.sheets[k]; });
       const btns = view.querySelectorAll('[data-save]'); btns.forEach(b => busy(b, true));
       const body = Object.assign({}, d); delete body.signs;   // 서명은 따로 저장되어 있음
@@ -492,6 +492,7 @@
     const $ = id => m.root.querySelector('#' + id);
     $('pjCancel').onclick = m.close;
     $('pjSave').onclick = () => {
+      if (K.markNeed(m.root, $('pjName').value.trim() ? [] : [[$('pjName'), '공사명을 입력하세요.']])) return;
       const b = $('pjSave'); busy(b, true);
       api('saveProject', TOKEN, { id: p.id, name: $('pjName').value, dateFrom: $('pjFrom').value, dateTo: $('pjTo').value, vendors: $('pjVen').value, owner: $('pjOwn').value, status: $('pjSt').value, note: $('pjNote').value })
         .then(r => { m.close(); toast('저장했습니다.'); done(r); }).catch(fail).finally(() => busy(b, false));
@@ -514,7 +515,7 @@
           <a class="card pj-card" href="#/project/${esc(p.id)}" style="--c:${PST_COLOR[p.status] || 'var(--done)'}">
             <div class="pj-top"><span class="badge" style="background:var(--c)">${esc(p.status)}</span> <b>${esc(p.name)}</b></div>
             <div class="muted small">${esc([p.dateFrom && (p.dateFrom + ' ~ ' + (p.dateTo || '')), p.vendors && '업체 ' + p.vendors, p.owner && '담당 ' + p.owner].filter(Boolean).join(' · '))}</div>
-            <div class="pj-cnt"><span>작업허가서 <b>${p.permits}</b></span><span>안전교육 <b>${p.edus}</b></span></div></a>`).join('')
+            <div class="pj-cnt"><span>작업허가서 <b>${p.permits}</b></span><span>안전교육 <b>${p.edus}</b></span><span>장비 <b>${p.equips || 0}</b></span></div></a>`).join('')
           : '<div class="card empty">등록된 공사가 없습니다. [＋ 새 공사 등록]으로 시작하세요.</div>';
       };
       v.innerHTML = `
@@ -532,7 +533,7 @@
     const v = shell('projects');
     v.innerHTML = '<div class="card empty">불러오는 중…</div>';
     let tab = 'permit';
-    Promise.all([loadProjects(), api('listPermits', TOKEN), api('listEdus', TOKEN, id)]).then(([, permits, edus]) => {
+    Promise.all([loadProjects(), api('listPermits', TOKEN), api('listEdus', TOKEN, id), api('listEquips', TOKEN, id)]).then(([, permits, edus, equips]) => {
       const p = PROJECTS.find(x => x.id === id);
       if (!p) { v.innerHTML = '<div class="card empty">공사를 찾을 수 없습니다. <a href="#/projects">공사 목록</a></div>'; return; }
       const mine = permits.filter(x => x.projectId === id);
@@ -545,7 +546,7 @@
             <div><h1 style="margin:0 0 4px;font-size:20px">${esc(p.name)} <span class="badge" style="background:${PST_COLOR[p.status]}">${esc(p.status)}</span></h1>
               <div class="muted small">${esc([p.dateFrom && (p.dateFrom + ' ~ ' + (p.dateTo || '')), p.vendors && '업체 ' + p.vendors, p.owner && '담당 ' + p.owner, p.note].filter(Boolean).join(' · '))}</div></div>
             <div class="actions"><button class="btn ghost sm" id="pjEdit">공사 정보 수정</button></div></div>
-          <div class="pj-tabs"><button data-t="permit" class="${tab === 'permit' ? 'on' : ''}">작업허가서 ${mine.length}</button><button data-t="edu" class="${tab === 'edu' ? 'on' : ''}">안전교육 ${edus.length}</button></div>
+          <div class="pj-tabs"><button data-t="permit" class="${tab === 'permit' ? 'on' : ''}">작업허가서 ${mine.length}</button><button data-t="edu" class="${tab === 'edu' ? 'on' : ''}">안전교육 ${edus.length}</button><button data-t="equip" class="${tab === 'equip' ? 'on' : ''}">장비 서류 ${equips.length}</button></div>
           <div id="pjBody"></div>`;
         const body = v.querySelector('#pjBody');
         if (tab === 'permit') {
@@ -567,6 +568,11 @@
             busy(as, true);
             api('assignPermits', TOKEN, id, ids).then(r => { toast(`${r.moved}건을 넣었습니다.`); viewProject(id); }).catch(fail).finally(() => busy(as, false));
           };
+        } else if (tab === 'equip') {
+          body.innerHTML = `<div class="actions" style="margin-bottom:10px"><a class="btn" href="#/equip-new/${esc(id)}">＋ 이 공사로 장비 작업계획서</a></div>
+            <p class="hint">착공 전 서류(계획서 결재·등록증·면허증·보험)를 받고, 착공일 안전교육에서 운전원이 확인서에 서명하면 「투입 가능」이 됩니다.</p>
+            ${window.EquipKit.statusTable(equips, PROJECTS)}`;
+          window.EquipKit.bindTable(body, go);
         } else {
           body.innerHTML = `
             <div class="actions" style="margin-bottom:10px"><a class="btn" href="#/edu-new/${esc(id)}">＋ 이 공사로 새 안전교육</a></div>
@@ -586,8 +592,9 @@
 
   /* ---------- 기록(로그) — 보기 전용 ---------- */
   const LOG_ACTIONS = ['허가서 발행', '허가서 수정', '상태 변경', '허가서 삭제', '서명', '서명 삭제', '수정 거부', 'QR 열기', 'QR 닫기',
-    '공사 등록', '공사 수정', '공사 삭제', '교육 작성', '교육 수정', '교육 삭제', '교육 서명', '로그인', '로그인 실패', '가입 신청', '가입 처리'];
-  const ACT_CLS = { '수정 거부': 'bad', '허가서 삭제': 'bad', '서명 삭제': 'bad', '교육 삭제': 'bad', '공사 삭제': 'bad', '로그인 실패': 'warn', '허가서 수정': 'warn', '교육 수정': 'warn', '상태 변경': 'warn' };
+    '공사 등록', '공사 수정', '공사 삭제', '교육 작성', '교육 수정', '교육 삭제', '교육 서명',
+    '장비 서류 작성', '장비 서류 수정', '장비 서류 삭제', '배치도 등록', '로그인', '로그인 실패', '가입 신청', '가입 처리'];
+  const ACT_CLS = { '수정 거부': 'bad', '허가서 삭제': 'bad', '서명 삭제': 'bad', '교육 삭제': 'bad', '공사 삭제': 'bad', '장비 서류 삭제': 'bad', '로그인 실패': 'warn', '허가서 수정': 'warn', '교육 수정': 'warn', '상태 변경': 'warn' };
   function logTable(rows, onePermit) {
     if (!rows.length) return '<div class="empty">기록이 없습니다.</div>';
     return `<div style="overflow-x:auto"><table class="logt"><thead><tr><th>#</th><th>시각</th><th>사용자</th><th>종류</th>${onePermit ? '' : '<th>허가서</th>'}<th>내용</th></tr></thead><tbody>
@@ -595,7 +602,7 @@
         <td class="muted">${esc(x.seq)}</td><td class="nw">${esc(x.at)}</td>
         <td>${esc(x.userName)}${x.userId && x.userId !== x.userName ? `<div class="muted small">${esc(x.userId)}</div>` : ''}</td>
         <td><span class="act ${ACT_CLS[x.action] || ''}">${esc(x.action)}</span></td>
-        ${onePermit ? '' : `<td class="nw">${x.permitId ? `<a href="#/${/^교육/.test(x.permitNo) ? 'edu' : x.permitNo === '공사' ? 'project' : 'view'}/${esc(x.permitId)}">${esc(x.permitNo || '(번호 없음)')}</a>` : ''}</td>`}
+        ${onePermit ? '' : `<td class="nw">${x.permitId ? `<a href="#/${/^교육/.test(x.permitNo) ? 'edu' : /^장비/.test(x.permitNo) ? 'equip' : x.permitNo === '공사' ? 'project' : 'view'}/${esc(x.permitId)}">${esc(x.permitNo || '(번호 없음)')}</a>` : ''}</td>`}
         <td class="logd">${esc(x.detail).split(' | ').join('<br>')}</td></tr>`).join('')}
     </tbody></table></div>`;
   }
@@ -718,6 +725,10 @@
     if (page === 'edu') return arg ? window.EduKit.view(shell('edu'), ectx, decodeURIComponent(arg)) : window.EduKit.list(shell('edu'), ectx, '');
     if (page === 'edu-new') return window.EduKit.form(shell('edu'), ectx, null, decodeURIComponent(arg || ''));
     if (page === 'edu-edit' && arg) return window.EduKit.form(shell('edu'), ectx, decodeURIComponent(arg));
+    if (page === 'equip') return arg ? window.EquipKit.view(shell('equip'), ectx, decodeURIComponent(arg)) : window.EquipKit.list(shell('equip'), ectx);
+    if (page === 'equip-new') return window.EquipKit.form(shell('equip'), ectx, null, decodeURIComponent(arg || ''));
+    if (page === 'equip-edit' && arg) return window.EquipKit.form(shell('equip'), ectx, decodeURIComponent(arg));
+    if (page === 'equip-copy' && arg) return window.EquipKit.form(shell('equip'), ectx, null, '', decodeURIComponent(arg));
     if (page === 'edit' && arg) return viewForm(arg);
     if (page === 'view' && arg) return viewPermit(arg);
     if (page === 'users' && isAdmin()) return viewUsers();

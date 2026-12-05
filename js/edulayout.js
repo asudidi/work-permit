@@ -62,7 +62,7 @@
       ['9', '위험통제구역 허가 없이 출입금지'], ['10', '작업장 정리정돈 철저']]
   };
   // 운전원 확인서 장비 칸 (3. 작업 중 준수사항)
-  const EQUIP_KINDS = ['덤프트럭', '굴삭기', '지게차', '크레인', '펌프카', '로더', '롤러', '고소작업대', '기타'];
+  const EQUIP_KINDS = ['덤프트럭', '굴삭기', '지게차', '크레인', '기타'];   // 기타 → 직접 입력
   const equipGroup = k => (/크레인|crane/i.test(k) ? 0 : /지게차|덤프/.test(k) ? 1 : /펌프|pump/i.test(k) ? 2 : /굴삭|굴착|백호|포크레인/.test(k) ? 3 : -1);
 
   /* ---------- 그리기 도구 ---------- */
@@ -147,8 +147,10 @@
     [['workers', '근로자수', 852], ['target', '대상인원', 909], ['attend', '참석인원', 966]].forEach(([k, s, y]) => {
       tx(365, y, 687, y + 33, s, { fs: FS });
       const v = c[k] || {};
-      const tot = k === 'attend' && !v.t && opt.attendCount ? String(opt.attendCount) : v.t;
-      tx(687, y, 924, y + 33, esc(tot), { fs: FS }); tx(924, y, 1162, y + 33, esc(v.m), { fs: FS }); tx(1162, y, 1368, y + 33, esc(v.f), { fs: FS });
+      // 참석인원: 비워 두면 참석자 명단(서명·종이 등록)에서 자동으로 계·남·여
+      const au = k === 'attend' ? (opt.attend || {}) : {};
+      const val = c2 => (v[c2] || (au[c2] ? String(au[c2]) : ''));
+      tx(687, y, 924, y + 33, esc(val('t')), { fs: FS }); tx(924, y, 1162, y + 33, esc(val('m')), { fs: FS }); tx(1162, y, 1368, y + 33, esc(val('f')), { fs: FS });
     });
     if (rec.countNote) tx(1372, 844, 1574, 1005, esc(rec.countNote), { fs: 26, wrap: true, a: 'c', fit: true });
     // 교육자료
@@ -194,9 +196,27 @@
     return p.sheet();
   }
 
-  /* ---------- 2) 참석자 명단 (한 장 3묶음 × 14줄 = 42명) ---------- */
-  const ROSTER_PER_PAGE = 42;
-  function roster(rec, people, opt = {}) {
+  /* ---------- 2) 참석자 명단 — 한 줄 = 업체 하나(한 줄에 3명), 한 장 14줄 ----------
+   * 맨 왼쪽 칸(원본 '참석자')을 '업체명'으로: 업체별로 줄을 나누고, 업체 첫 줄에 업체명 (2026-12-05 요청)
+   */
+  const ROSTER_ROWS = 14;
+  function rosterRows(people) {
+    const groups = [], idx = {};
+    (people || []).forEach(p => { const k = p.org || ''; if (!(k in idx)) { idx[k] = groups.length; groups.push({ org: k, ps: [] }); } groups[idx[k]].ps.push(p); });
+    const rows = [];
+    groups.forEach(g => { for (let i = 0; i < g.ps.length; i += 3) rows.push({ org: g.org, first: i === 0, ps: g.ps.slice(i, i + 3) }); });
+    return rows;
+  }
+  function rosterPages(rec, people, opt = {}) {
+    const rows = rosterRows(people), pages = [];
+    for (let i = 0; i < Math.max(1, rows.length); i += ROSTER_ROWS) {
+      const chunk = rows.slice(i, i + ROSTER_ROWS);
+      if (chunk.length && !chunk[0].first) chunk[0] = Object.assign({}, chunk[0], { first: true, cont: true });   // 다음 장 첫 줄에도 업체명
+      pages.push(roster(rec, chunk, opt));
+    }
+    return pages;
+  }
+  function roster(rec, rows, opt = {}) {
     const p = pen(BATANG), { hl, vl, tx } = p;
     const t = 1.2, T = 3, PURPLE = '#bfb9e0';
     tx(300, 236, 1275, 302, '산업안전보건교육&nbsp;&nbsp;참석자&nbsp;&nbsp;명단', { fs: 66.7, raw: true, fit: true });
@@ -211,16 +231,18 @@
     vl(165, 442, 1694, T); vl(1401, 442, 1694, T);
     [345, 348, 695, 697, 1051, 1053].forEach(x => vl(x, 442, 1694, t));
     [521, 870, 1218].forEach(x => vl(x, 442, 1694, 1.5, 'dot'));
-    tx(165, 466, 345, 500, '참&nbsp;석&nbsp;자', { fs: 33.3, raw: true });
+    tx(165, 466, 345, 500, '업&nbsp;체&nbsp;명', { fs: 33.3, raw: true });
     const G = [[348, 521, 696], [697, 870, 1052], [1053, 1218, 1401]];
     G.forEach(([a, m, b]) => { tx(a, 466, m, 500, '이&nbsp;&nbsp;름', { fs: 33.3, raw: true }); tx(m, 466, b, 500, '서&nbsp;&nbsp;명', { fs: 33.3, raw: true }); });
-    (people || []).slice(0, ROSTER_PER_PAGE).forEach((x, i) => {
-      const g = G[Math.floor(i / 14)], r = i % 14, y0 = ROWS[r], y1 = ROWS[r + 1];
-      const mid = x.org ? y0 + (y1 - y0) * 0.42 : (y0 + y1) / 2;
-      tx(g[0] + 4, mid - 20, g[1] - 4, mid + 20, esc(x.name), { fs: 31, fit: true });
-      if (x.org) tx(g[0] + 4, y1 - 30, g[1] - 4, y1 - 4, esc(x.org), { fs: 19, fit: true, color: '#333' });
-      const s = x.docs && x.docs.edu;
-      if (s && s.image && !opt.blank) p.img(s.image, g[1] + 6, y0 + 4, g[2] - g[1] - 12, y1 - y0 - 8);
+    (rows || []).forEach((row, r) => {
+      const y0 = ROWS[r], y1 = ROWS[r + 1];
+      if (row.first) tx(170, y0 + 4, 341, y1 - 4, esc(row.org), { fs: 27, fit: true });   // 한 줄 — 길면 글자만 작아짐
+      row.ps.forEach((x, k) => {
+        const g = G[k];
+        tx(g[0] + 4, y0 + 4, g[1] - 4, y1 - 4, esc(x.name), { fs: 31, fit: true });
+        const s = x.docs && x.docs.edu;
+        if (s && s.image && !opt.blank) p.img(s.image, g[1] + 6, y0 + 4, g[2] - g[1] - 12, y1 - y0 - 8);
+      });
     });
     return p.sheet();
   }
@@ -312,5 +334,5 @@
     return p.sheet();
   }
 
-  window.EduLayout = { journal, roster, pledge, driver, ROSTER_PER_PAGE, TYPES, KINDS, autoLines, contentLines, typeShort, EQUIP_KINDS, PLEDGE, hours };
+  window.EduLayout = { journal, roster, rosterPages, pledge, driver, TYPES, KINDS, autoLines, contentLines, typeShort, EQUIP_KINDS, PLEDGE, hours };
 })();

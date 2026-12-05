@@ -588,5 +588,5 @@
     loadInfo();
   }
 
-  window.SignKit = { slotsFor, fsId, makePad, panel, visitorPage, showPermit };
+  window.SignKit = { slotsFor, fsId, makePad, panel, visitorPage, showPermit, signFlow, modal, qrImg, copyText, errMsg };
 })();

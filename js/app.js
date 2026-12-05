@@ -1,4 +1,4 @@
-/* 안전작업허가서 작성 시스템 — 화면 (가입/로그인, 대장, 작성, 미리보기·인쇄, 가입 관리) */
+/* 안산도시개발 공무팀 — 화면 (가입/로그인, 공사, 허가서 대장·작성·인쇄, 안전교육(edu.js), 기록, 가입 관리) */
 (function () {
   'use strict';
   const K = window.Kit;
@@ -6,7 +6,8 @@
     ensureSheet, normalize, copyOf, recNo, linkedOn, fmtWorkTime } = K;
   const ROLES = ['일반', '관리자'];
   const app = document.getElementById('app');
-  let TOKEN = null, ME = null, LIST = [], USERS = [];
+  let TOKEN = null, ME = null, LIST = [], USERS = [], PROJECTS = [];
+  const SITE = () => (window.CONFIG || {}).SITE_NAME || '안산도시개발 공무팀';
 
   /* ---------- 공통 ---------- */
   function toast(msg) {
@@ -29,7 +30,7 @@
 
   /* ---------- 가입 / 로그인 ---------- */
   function renderAuth(mode) {
-    const name = esc((window.CONFIG || {}).SITE_NAME || '안전작업허가서 작성 시스템');
+    const name = esc(SITE());
     if (mode === 'login') {
       app.innerHTML = `
         <header class="top"><h1>${name}</h1></header>
@@ -45,7 +46,7 @@
       const doLogin = () => {
         const b = document.getElementById('lbtn'); busy(b, true);
         api('login', lid.value, lpw.value)
-          .then(r => { TOKEN = r.token; ME = r.user; saveToken(TOKEN); go('#/list'); })
+          .then(r => { TOKEN = r.token; ME = r.user; saveToken(TOKEN); go('#/projects'); })
           .catch(fail).finally(() => busy(b, false));
       };
       document.getElementById('lbtn').onclick = doLogin;
@@ -79,16 +80,17 @@
 
   /* ---------- 공통 레이아웃 ---------- */
   function shell(active) {
-    const tabs = [['list', '허가서 대장'], ['new', '새 허가서'], ...(isAdmin() ? [['logs', '기록(로그)'], ['users', '가입 관리']] : [])];
+    const tabs = [['projects', '공사 목록'], ['list', '허가서 대장'], ['new', '새 허가서'], ['edu', '안전교육'], ...(isAdmin() ? [['logs', '기록(로그)'], ['users', '가입 관리']] : [])];
     app.innerHTML = `
       <header class="top">
-        <h1>${esc((window.CONFIG || {}).SITE_NAME || '안전작업허가서 작성 시스템')}</h1>
+        <h1>${esc(SITE())}</h1>
         <span class="me">${esc(ME.dept)} ${esc(ME.name)} · ${esc(ME.role)}</span>
         <button class="btn sm ghost" id="outBtn" style="background:transparent;color:#fff;border-color:#fff">로그아웃</button>
       </header>
       <nav class="tabs">${tabs.map(([k, t]) => `<button data-tab="${k}" class="${active === k ? 'on' : ''}">${t}</button>`).join('')}</nav>
       <main id="view"></main>`;
     app.querySelectorAll('nav button').forEach(b => { b.onclick = () => go('#/' + b.dataset.tab); });
+    if (window.EduKit) window.EduKit.stopTimer();
     document.getElementById('outBtn').onclick = () => {
       api('logout', TOKEN).catch(() => {}); saveToken(null); TOKEN = null; ME = null; location.hash = ''; renderAuth('login');
     };
@@ -99,7 +101,7 @@
   function viewList() {
     const v = shell('list');
     v.innerHTML = '<div class="card empty">불러오는 중…</div>';
-    api('listPermits', TOKEN).then(rows => { LIST = rows; drawList(v); }).catch(e => { fail(e); v.innerHTML = ''; });
+    Promise.all([api('listPermits', TOKEN), loadProjects()]).then(([rows]) => { LIST = rows; drawList(v); }).catch(e => { fail(e); v.innerHTML = ''; });
   }
   function drawList(v) {
     v.innerHTML = `
@@ -107,15 +109,19 @@
       <div class="filters">
         <select id="fStatus"><option value="">전체 상태</option>${STATUSES.map(s => `<option>${s}</option>`).join('')}</select>
         <select id="fType"><option value="">전체 허가서 종류</option>${TYPES.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select>
+        <select id="fPrj"><option value="">전체 공사</option><option value="-">(공사 미지정)</option>${PROJECTS.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>
         <input id="fText" placeholder="번호·공사명·장소·장치·작성자 검색">
       </div>
       <div class="card" style="padding:0;overflow-x:auto"><table>
         <thead><tr><th>발행번호</th><th>상태</th><th>종류</th><th>공사명 / 장소</th><th class="hide-m">작업일</th><th class="hide-m">작성자</th></tr></thead>
         <tbody id="tb"></tbody></table></div>`;
-    const fStatus = document.getElementById('fStatus'), fType = document.getElementById('fType'), fText = document.getElementById('fText');
+    const fStatus = document.getElementById('fStatus'), fType = document.getElementById('fType'), fText = document.getElementById('fText'), fPrj = document.getElementById('fPrj');
+    const pids = PROJECTS.map(p => p.id);
     const draw = () => {
       const s = fStatus.value, t = fType.value, q = fText.value.trim().toLowerCase();
+      const pj = fPrj.value;
       const rows = LIST.filter(p => (!s || p.status === s) && (!t || String(p.types).split(',').includes(t)) &&
+        (!pj || (pj === '-' ? pids.indexOf(p.projectId) < 0 : p.projectId === pj)) &&
         (!q || [p.permitNo, p.title, p.area, p.equipName, p.authorName, p.authorDept].join(' ').toLowerCase().indexOf(q) >= 0));
       document.getElementById('tb').innerHTML = rows.length ? rows.map(p => `
         <tr class="click" data-id="${esc(p.id)}">
@@ -125,7 +131,7 @@
         : '<tr><td colspan="6" class="empty">해당하는 허가서가 없습니다.</td></tr>';
       document.querySelectorAll('#tb tr.click').forEach(r => { r.onclick = () => go('#/view/' + r.dataset.id); });
     };
-    [fStatus, fType].forEach(el => { el.onchange = draw; });
+    [fStatus, fType, fPrj].forEach(el => { el.onchange = draw; });
     fText.oninput = draw;
     draw();
   }
@@ -133,10 +139,10 @@
   /* ---------- 작성 / 수정 ---------- */
   function viewForm(id) {
     const v = shell('new');
-    if (!id) return renderForm(v, blankDraft(), 'new');
     v.innerHTML = '<div class="card empty">불러오는 중…</div>';
-    api('getPermit', TOKEN, id).then(r => renderForm(v, normalize(r), 'edit')).catch(e => { fail(e); v.innerHTML = ''; });
+    Promise.all([api('getPermit', TOKEN, id), loadProjects()]).then(([r]) => renderForm(v, normalize(r), 'edit')).catch(e => { fail(e); v.innerHTML = ''; });
   }
+  function loadProjects() { return api('listProjects', TOKEN).then(res => { PROJECTS = res.projects; return res; }); }
 
   function renderForm(view, d, mode) {
     const field = (label, path, opts = {}) => {
@@ -180,7 +186,10 @@
 
       <section class="card">
         <h2><span class="step">2</span>작업 정보</h2>
-        <div class="grid2">${field('공사명 (대장 표시용)', 'title', { ph: '예) 제어동 항온항습기 교체 공사', cls: 'span2' })}</div>
+        <div class="grid2">
+          <label class="fld"><span>공사 <small class="muted">고르면 공사명이 비어 있을 때 자동으로 채워짐</small></span>
+            <select data-project><option value="">(공사 미지정)</option>${PROJECTS.map(p => `<option value="${esc(p.id)}" ${p.id === d.projectId ? 'selected' : ''}>${esc(p.name)}${p.status === '준공' ? ' (준공)' : ''}</option>`).join('')}</select></label>
+          ${field('공사명 (대장 표시용)', 'title', { ph: '예) 제어동 항온항습기 교체 공사' })}</div>
         <div class="grid4">
           <div class="fld"><span>발행번호</span>
             <select data-nomode>
@@ -305,6 +314,11 @@
       if (el.dataset.bind && el.type === 'checkbox') setPath(d, el.dataset.bind, el.checked);
       if (el.dataset.bind && el.tagName === 'SELECT') setPath(d, el.dataset.bind, el.value);
       if (el.dataset.linked) { const [tid, lid] = el.dataset.linked.split(':'); d.sheets[tid].linked[lid] = el.checked; }
+      if ('project' in el.dataset) {
+        d.projectId = el.value;
+        const pj = PROJECTS.find(p => p.id === el.value), ti = view.querySelector('[data-bind="title"]');
+        if (pj && ti && !ti.value.trim()) { ti.value = pj.name; d.title = pj.name; }
+      }
       if ('nomode' in el.dataset) {
         d.noMode = el.value;
         const inp = view.querySelector('[data-bind="no"]');
@@ -389,7 +403,7 @@
       <div class="no-print">
         <div class="page-head">
           <div><h1>${esc(recNo(r)) || '(번호 수기)'} ${badge(r.status)}</h1>
-            <div class="muted small">${esc(r.title || r.summary)} · 작성 ${esc(r.authorDept)} ${esc(r.authorName)} · 작업 ${esc(fmtWorkTime(r))}</div></div>
+            <div class="muted small">${r.projectId ? `<a href="#/project/${esc(r.projectId)}">공사 보기</a> · ` : ''}${esc(r.title || r.summary)} · 작성 ${esc(r.authorDept)} ${esc(r.authorName)} · 작업 ${esc(fmtWorkTime(r))}</div></div>
           <div class="actions">
             <a class="btn ghost" href="#/list">목록</a>
             <button class="btn" id="pBtn">🖨 인쇄</button>
@@ -462,9 +476,118 @@
     };
   }
 
+  /* ---------- 공사 (2026-12-05) — 허가서·안전교육을 공사 단위로 묶어 보기 ---------- */
+  const PST_COLOR = { '진행중': 'var(--ok)', '준공': 'var(--done)' };
+  function projectForm(p, done) {
+    p = p || { status: '진행중' };
+    const m = window.SignKit.modal(p.id ? '공사 정보 수정' : '새 공사 등록', `
+      <label class="fld"><span>공사명 <em>*</em></span><input id="pjName" value="${esc(p.name || '')}" placeholder="예) 2026 주진입로 소방배관 교체 공사"></label>
+      <div class="grid2"><label class="fld"><span>시작일</span><input type="date" id="pjFrom" value="${esc(p.dateFrom || '')}"></label>
+        <label class="fld"><span>종료일</span><input type="date" id="pjTo" value="${esc(p.dateTo || '')}"></label></div>
+      <label class="fld"><span>업체 <small class="muted">여러 곳은 · 또는 , 로 구분</small></span><input id="pjVen" value="${esc(p.vendors || '')}" placeholder="예) ㈜샘 · 유진엔지니어링"></label>
+      <div class="grid2"><label class="fld"><span>담당자</span><input id="pjOwn" value="${esc(p.owner || ME.name)}"></label>
+        <label class="fld"><span>상태</span><select id="pjSt">${['진행중', '준공'].map(s => `<option ${s === p.status ? 'selected' : ''}>${s}</option>`).join('')}</select></label></div>
+      <label class="fld"><span>메모</span><input id="pjNote" value="${esc(p.note || '')}"></label>
+      <div class="sg-btns">${p.id && isAdmin() ? '<button class="btn bad" id="pjDel">삭제</button>' : ''}<button class="btn ghost" id="pjCancel">취소</button><button class="btn" id="pjSave">저장</button></div>`);
+    const $ = id => m.root.querySelector('#' + id);
+    $('pjCancel').onclick = m.close;
+    $('pjSave').onclick = () => {
+      const b = $('pjSave'); busy(b, true);
+      api('saveProject', TOKEN, { id: p.id, name: $('pjName').value, dateFrom: $('pjFrom').value, dateTo: $('pjTo').value, vendors: $('pjVen').value, owner: $('pjOwn').value, status: $('pjSt').value, note: $('pjNote').value })
+        .then(r => { m.close(); toast('저장했습니다.'); done(r); }).catch(fail).finally(() => busy(b, false));
+    };
+    const del = $('pjDel');
+    if (del) del.onclick = () => {
+      if (!confirm('이 공사를 삭제할까요? (묶인 허가서·교육이 있으면 삭제되지 않습니다)')) return;
+      api('deleteProject', TOKEN, p.id).then(() => { m.close(); toast('삭제했습니다.'); go('#/projects'); }).catch(fail);
+    };
+    setTimeout(() => $('pjName').focus(), 50);
+  }
+  function viewProjects() {
+    const v = shell('projects');
+    v.innerHTML = '<div class="card empty">불러오는 중…</div>';
+    loadProjects().then(res => {
+      const draw = () => {
+        const st = v.querySelector('#pjF').value, q = v.querySelector('#pjQ').value.trim().toLowerCase();
+        const rows = PROJECTS.filter(p => (!st || p.status === st) && (!q || [p.name, p.vendors, p.owner].join(' ').toLowerCase().indexOf(q) >= 0));
+        v.querySelector('#pjList').innerHTML = rows.length ? rows.map(p => `
+          <a class="card pj-card" href="#/project/${esc(p.id)}" style="--c:${PST_COLOR[p.status] || 'var(--done)'}">
+            <div class="pj-top"><span class="badge" style="background:var(--c)">${esc(p.status)}</span> <b>${esc(p.name)}</b></div>
+            <div class="muted small">${esc([p.dateFrom && (p.dateFrom + ' ~ ' + (p.dateTo || '')), p.vendors && '업체 ' + p.vendors, p.owner && '담당 ' + p.owner].filter(Boolean).join(' · '))}</div>
+            <div class="pj-cnt"><span>작업허가서 <b>${p.permits}</b></span><span>안전교육 <b>${p.edus}</b></span></div></a>`).join('')
+          : '<div class="card empty">등록된 공사가 없습니다. [＋ 새 공사 등록]으로 시작하세요.</div>';
+      };
+      v.innerHTML = `
+        <div class="page-head"><div><h1>공사 목록</h1><div class="muted small">작업허가서와 안전교육은 공사 아래에 묶입니다. 하자 관리는 나중에 별도 메뉴로 붙입니다.</div></div>
+          <div class="actions"><button class="btn" id="pjNew">＋ 새 공사 등록</button></div></div>
+        <div class="filters"><input id="pjQ" placeholder="공사명 · 업체 · 담당자 검색"><select id="pjF"><option value="진행중">진행중</option><option value="준공">준공</option><option value="">전체</option></select></div>
+        <div id="pjList" class="pj-list"></div>
+        ${res.unassigned ? `<div class="card muted small">공사 미지정 허가서 <b>${res.unassigned}건</b> — 공사를 열고 [공사 미지정 허가서 넣기]로 묶을 수 있습니다. <a href="#/list">허가서 대장</a></div>` : ''}`;
+      v.querySelector('#pjQ').oninput = draw; v.querySelector('#pjF').onchange = draw;
+      v.querySelector('#pjNew').onclick = () => projectForm(null, r => go('#/project/' + r.id));
+      draw();
+    }).catch(e => { fail(e); v.innerHTML = ''; });
+  }
+  function viewProject(id) {
+    const v = shell('projects');
+    v.innerHTML = '<div class="card empty">불러오는 중…</div>';
+    let tab = 'permit';
+    Promise.all([loadProjects(), api('listPermits', TOKEN), api('listEdus', TOKEN, id)]).then(([, permits, edus]) => {
+      const p = PROJECTS.find(x => x.id === id);
+      if (!p) { v.innerHTML = '<div class="card empty">공사를 찾을 수 없습니다. <a href="#/projects">공사 목록</a></div>'; return; }
+      const mine = permits.filter(x => x.projectId === id);
+      const pids = PROJECTS.map(x => x.id);
+      const loose = permits.filter(x => pids.indexOf(x.projectId) < 0);
+      const draw = () => {
+        v.innerHTML = `
+          <p style="margin:0 0 8px"><a href="#/projects">← 공사 목록</a></p>
+          <div class="card pj-head" style="border-top:4px solid ${PST_COLOR[p.status] || 'var(--done)'}">
+            <div><h1 style="margin:0 0 4px;font-size:20px">${esc(p.name)} <span class="badge" style="background:${PST_COLOR[p.status]}">${esc(p.status)}</span></h1>
+              <div class="muted small">${esc([p.dateFrom && (p.dateFrom + ' ~ ' + (p.dateTo || '')), p.vendors && '업체 ' + p.vendors, p.owner && '담당 ' + p.owner, p.note].filter(Boolean).join(' · '))}</div></div>
+            <div class="actions"><button class="btn ghost sm" id="pjEdit">공사 정보 수정</button></div></div>
+          <div class="pj-tabs"><button data-t="permit" class="${tab === 'permit' ? 'on' : ''}">작업허가서 ${mine.length}</button><button data-t="edu" class="${tab === 'edu' ? 'on' : ''}">안전교육 ${edus.length}</button></div>
+          <div id="pjBody"></div>`;
+        const body = v.querySelector('#pjBody');
+        if (tab === 'permit') {
+          body.innerHTML = `
+            <div class="actions" style="margin-bottom:10px"><a class="btn" href="#/new/${esc(id)}">＋ 이 공사로 새 허가서</a></div>
+            <div class="card" style="padding:0;overflow-x:auto"><table><thead><tr><th>발행번호</th><th>상태</th><th>종류</th><th>공사명 / 장소</th><th class="hide-m">작업일</th></tr></thead><tbody>
+              ${mine.length ? mine.map(x => `<tr class="click" data-id="${esc(x.id)}"><td>${esc(x.permitNo) || '<span class="muted">(수기)</span>'}</td><td>${badge(x.status)}</td><td>${typeBadges(x.types)}</td>
+                <td>${esc(x.title || x.equipName)}<div class="muted small">${esc(x.area)}</div></td><td class="hide-m">${esc(x.workDate)}</td></tr>`).join('')
+                : '<tr><td colspan="5" class="empty">이 공사에 묶인 허가서가 없습니다.</td></tr>'}</tbody></table></div>
+            ${loose.length ? `<details class="card"><summary><b>공사 미지정 허가서 넣기</b> <span class="muted small">(${loose.length}건)</span></summary>
+              <div style="max-height:320px;overflow:auto;margin-top:8px">${loose.map(x => `<label class="check"><input type="checkbox" data-loose="${esc(x.id)}">
+                <span>${esc(x.permitNo || '(수기)')} · ${esc(x.title || x.equipName)} <span class="muted small">${esc(x.area)} · ${esc(x.workDate)}</span></span></label>`).join('')}</div>
+              <button class="btn sm" id="pjAssign" style="margin-top:8px">고른 허가서를 이 공사에 넣기</button></details>` : ''}`;
+          body.querySelectorAll('tr.click').forEach(tr => { tr.onclick = () => go('#/view/' + tr.dataset.id); });
+          const as = body.querySelector('#pjAssign');
+          if (as) as.onclick = () => {
+            const ids = [...body.querySelectorAll('[data-loose]:checked')].map(c => c.dataset.loose);
+            if (!ids.length) return toast('허가서를 고르세요.');
+            busy(as, true);
+            api('assignPermits', TOKEN, id, ids).then(r => { toast(`${r.moved}건을 넣었습니다.`); viewProject(id); }).catch(fail).finally(() => busy(as, false));
+          };
+        } else {
+          body.innerHTML = `
+            <div class="actions" style="margin-bottom:10px"><a class="btn" href="#/edu-new/${esc(id)}">＋ 이 공사로 새 안전교육</a></div>
+            <div class="card" style="padding:0;overflow-x:auto"><table><thead><tr><th>교육일</th><th>교육 작업</th><th class="hide-m">장소</th><th class="hide-m">작성자</th></tr></thead><tbody>
+              ${edus.length ? edus.map(x => `<tr class="click" data-id="${esc(x.id)}"><td>${esc(x.eduDate)}</td>
+                <td>${(x.types || []).map(t => esc(window.EduLayout.typeShort(t))).join(', ') || '<span class="muted small">일반</span>'}</td>
+                <td class="hide-m">${esc(x.place)}</td><td class="hide-m">${esc(x.authorName)}</td></tr>`).join('')
+                : '<tr><td colspan="4" class="empty">이 공사의 안전교육 기록이 없습니다.</td></tr>'}</tbody></table></div>`;
+          body.querySelectorAll('tr.click').forEach(tr => { tr.onclick = () => go('#/edu/' + tr.dataset.id); });
+        }
+        v.querySelectorAll('[data-t]').forEach(b => { b.onclick = () => { tab = b.dataset.t; draw(); }; });
+        v.querySelector('#pjEdit').onclick = () => projectForm(p, () => viewProject(id));
+      };
+      draw();
+    }).catch(e => { fail(e); v.innerHTML = ''; });
+  }
+
   /* ---------- 기록(로그) — 보기 전용 ---------- */
-  const LOG_ACTIONS = ['허가서 발행', '허가서 수정', '상태 변경', '허가서 삭제', '서명', '서명 삭제', '수정 거부', 'QR 열기', 'QR 닫기', '로그인', '로그인 실패', '가입 신청', '가입 처리'];
-  const ACT_CLS = { '수정 거부': 'bad', '허가서 삭제': 'bad', '서명 삭제': 'bad', '로그인 실패': 'warn', '허가서 수정': 'warn', '상태 변경': 'warn' };
+  const LOG_ACTIONS = ['허가서 발행', '허가서 수정', '상태 변경', '허가서 삭제', '서명', '서명 삭제', '수정 거부', 'QR 열기', 'QR 닫기',
+    '공사 등록', '공사 수정', '공사 삭제', '교육 작성', '교육 수정', '교육 삭제', '교육 서명', '로그인', '로그인 실패', '가입 신청', '가입 처리'];
+  const ACT_CLS = { '수정 거부': 'bad', '허가서 삭제': 'bad', '서명 삭제': 'bad', '교육 삭제': 'bad', '공사 삭제': 'bad', '로그인 실패': 'warn', '허가서 수정': 'warn', '교육 수정': 'warn', '상태 변경': 'warn' };
   function logTable(rows, onePermit) {
     if (!rows.length) return '<div class="empty">기록이 없습니다.</div>';
     return `<div style="overflow-x:auto"><table class="logt"><thead><tr><th>#</th><th>시각</th><th>사용자</th><th>종류</th>${onePermit ? '' : '<th>허가서</th>'}<th>내용</th></tr></thead><tbody>
@@ -472,7 +595,7 @@
         <td class="muted">${esc(x.seq)}</td><td class="nw">${esc(x.at)}</td>
         <td>${esc(x.userName)}${x.userId && x.userId !== x.userName ? `<div class="muted small">${esc(x.userId)}</div>` : ''}</td>
         <td><span class="act ${ACT_CLS[x.action] || ''}">${esc(x.action)}</span></td>
-        ${onePermit ? '' : `<td class="nw">${x.permitId ? `<a href="#/view/${esc(x.permitId)}">${esc(x.permitNo || '(번호 없음)')}</a>` : ''}</td>`}
+        ${onePermit ? '' : `<td class="nw">${x.permitId ? `<a href="#/${/^교육/.test(x.permitNo) ? 'edu' : x.permitNo === '공사' ? 'project' : 'view'}/${esc(x.permitId)}">${esc(x.permitNo || '(번호 없음)')}</a>` : ''}</td>`}
         <td class="logd">${esc(x.detail).split(' | ').join('<br>')}</td></tr>`).join('')}
     </tbody></table></div>`;
   }
@@ -482,7 +605,7 @@
     const ymd = t => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
     v.innerHTML = `
       <div class="page-head"><div><h1>기록(로그)</h1>
-        <div class="muted small">허가서 발행·수정·서명·삭제·로그인 기록입니다. 이 화면과 서버에는 기록을 고치거나 지우는 기능이 없고, 줄마다 앞 줄과 이어진 도장(암호 확인값)이 찍혀 있어 시트를 직접 고치면 아래 검증에서 드러납니다.</div></div>
+        <div class="muted small">허가서·안전교육·공사의 작성·수정·서명·삭제와 로그인 기록입니다. 이 화면과 서버에는 기록을 고치거나 지우는 기능이 없고, 줄마다 앞 줄과 이어진 도장(암호 확인값)이 찍혀 있어 시트를 직접 고치면 아래 검증에서 드러납니다.</div></div>
         <div class="actions"><button class="btn ghost" id="lgCsv">⬇ CSV 내려받기</button></div></div>
       <div class="card filters" style="display:flex;flex-wrap:wrap;gap:8px;align-items:end">
         <label class="fld" style="margin:0">시작일<input type="date" id="lgFrom" value="${ymd(d30)}"></label>
@@ -571,27 +694,42 @@
 
   /* ---------- 라우터 ---------- */
   function route() {
-    const h = (location.hash || '#/list').replace(/^#\/?/, '');
+    const h = (location.hash || '#/projects').replace(/^#\/?/, '');
     const [page, arg, code] = h.split('/');
     // QR로 들어온 서명 화면은 로그인 없이 (열린 QR의 열쇠가 맞을 때만 서명 가능)
     if (page === 'sign' && arg && code) return window.SignKit.visitorPage(app, decodeURIComponent(arg), decodeURIComponent(code));
+    if (page === 'esign' && arg && code) return window.EduKit.visitor(app, decodeURIComponent(arg), decodeURIComponent(code));
+    if (page === 'asign' && arg && code) return window.EduKit.apprVisitor(app, decodeURIComponent(arg), decodeURIComponent(code));
     if (!TOKEN || !ME) return renderAuth('login');
+    const ectx = { token: TOKEN, me: ME, fail, go, isAdmin, logTable };
     if (page === 'new') {
       const v = shell('new');
       const draft = window.__copyDraft || blankDraft(); window.__copyDraft = null;
-      return renderForm(v, draft, 'new');
+      if (arg) draft.projectId = decodeURIComponent(arg);
+      v.innerHTML = '<div class="card empty">불러오는 중…</div>';
+      return loadProjects().then(() => {
+        const pj = PROJECTS.find(p => p.id === draft.projectId);
+        if (pj && !draft.title) draft.title = pj.name;
+        renderForm(v, draft, 'new');
+      }).catch(e => { fail(e); renderForm(v, draft, 'new'); });
     }
+    if (page === 'projects') return viewProjects();
+    if (page === 'project' && arg) return viewProject(decodeURIComponent(arg));
+    if (page === 'edu') return arg ? window.EduKit.view(shell('edu'), ectx, decodeURIComponent(arg)) : window.EduKit.list(shell('edu'), ectx, '');
+    if (page === 'edu-new') return window.EduKit.form(shell('edu'), ectx, null, decodeURIComponent(arg || ''));
+    if (page === 'edu-edit' && arg) return window.EduKit.form(shell('edu'), ectx, decodeURIComponent(arg));
     if (page === 'edit' && arg) return viewForm(arg);
     if (page === 'view' && arg) return viewPermit(arg);
     if (page === 'users' && isAdmin()) return viewUsers();
     if (page === 'logs' && isAdmin()) return viewLogs();
-    return viewList();
+    if (page === 'list') return viewList();
+    return viewProjects();
   }
   window.addEventListener('hashchange', route);
 
   /* ---------- 시작 ---------- */
   (function init() {
-    if (/^#\/sign\//.test(location.hash)) return route();
+    if (/^#\/(sign|esign|asign)\//.test(location.hash)) return route();
     const t = loadToken();
     if (!t) return renderAuth('login');
     app.innerHTML = '<div class="card auth empty">접속 중…</div>';

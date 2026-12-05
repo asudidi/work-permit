@@ -324,3 +324,14 @@ table.eq-risk textarea { min-height: 0; }
 .mk-help { margin: 2px 0 6px; min-height: 18px; }
 .mk-box { position: relative; width: 100%; aspect-ratio: 1470 / 620; border: 2px solid #1d2733; border-radius: 4px; overflow: hidden; touch-action: none; user-select: none; background: #fff; }
 .mk-thumb { position: relative; width: 100%; max-width: 560px; aspect-ratio: 1470 / 620; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; margin: 6px 0; }
+/* 미리보기 탭 · 결재칸 · 문구 모음 (2026-12-05) */
+.fpv-tabs { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-bottom: 6px; }
+.fpv-tabs span { margin-right: 6px; }
+.fpv-tabs button { color: var(--ink); border: 1px solid var(--line); background: #fff; border-radius: 14px; padding: 4px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+.fpv-tabs button.on { background: var(--pri); color: #fff; border-color: var(--pri); }
+.eq-appr { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; margin: 8px 0; }
+.eq-appr > div { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.eq-lib { max-height: 55vh; overflow: auto; }
+.eq-lib .check { align-items: flex-start; padding: 6px 0; border-bottom: 1px solid var(--line); }
+@media (max-width: 900px) { .ed-right { position: static; } }
+main:has(.ed-wrap) { max-width: 1440px; }   /* 미리보기가 붙은 작성 화면은 넓게 */

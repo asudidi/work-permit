@@ -175,7 +175,7 @@
       ${mode === 'edit' && d.locked ? `<div class="lock-note">🔒 <b>잠긴 허가서</b> (${esc(d.locked)}) — 회색 칸은 고칠 수 없습니다.
         이후 단계 이름·완료시간은 고칠 수 있고, 가스 측정시간·측정인·감시인은 <b>빈칸일 때만</b> 채울 수 있습니다.
         다른 내용을 바꿔야 하면 상태를 「취소」로 바꾼 뒤 [복사해서 새로 작성]으로 다시 발행하세요.</div>` : ''}
-
+      <div class="ed-wrap"><div class="ed-left">
       <section class="card">
         <h2><span class="step">1</span>허가서 종류</h2>
         <p class="hint">함께 발행할 허가서를 모두 고르세요. 각 허가서의 「보충/관련 작업 허가서」 칸에 서로 자동 체크됩니다.</p>
@@ -238,7 +238,9 @@
       </section>
 
       <div id="sheetCards"></div>
-      <div class="form-foot"><button class="btn big" data-save>저장</button></div>`;
+      <div class="form-foot"><button class="btn big" data-save>저장</button></div>
+      </div>
+      <div class="ed-right"><div class="fpv-tabs" id="pfTabs"></div><div class="sheets" id="pfPv"></div></div></div>`;
 
     const cards = view.querySelector('#sheetCards');
     const chk = (bind, on, label) => `<label class="check"><input type="checkbox" data-bind="${bind}" ${on ? 'checked' : ''}><span>${esc(label)}</span></label>`;
@@ -305,10 +307,32 @@
       });
     }
 
+    // 인쇄 미리보기 (입력하면 바로 바뀜, 허가서 종류별 탭) — 2026-12-05
+    let pvType = null, pvT = null;
+    const pvCtx = { esc, nl, linkedOn, recNo, unapproved: false, signOf: (tid, key) => (d.signs || {})[window.SignKit.fsId(tid, key)] || null };
+    function preview() {
+      clearTimeout(pvT);
+      pvT = setTimeout(() => {
+        const types = TYPES.filter(t => d.types.includes(t.id));
+        const tabs = view.querySelector('#pfTabs'), box = view.querySelector('#pfPv');
+        if (!tabs) return;
+        if (!types.length) { tabs.innerHTML = '<span class="muted small">인쇄 미리보기 — 허가서 종류를 고르면 나타납니다</span>'; box.innerHTML = ''; return; }
+        if (!types.some(t => t.id === pvType)) pvType = types[0].id;
+        tabs.innerHTML = '<span class="muted small">인쇄 미리보기</span>' + types.map(t => `<button type="button" data-pvt="${t.id}" class="${t.id === pvType ? 'on' : ''}">${esc(t.short)}</button>`).join('');
+        tabs.querySelectorAll('[data-pvt]').forEach(b => { b.onclick = () => { pvType = b.dataset.pvt; preview(); }; });
+        const t = types.find(x => x.id === pvType);
+        try { box.innerHTML = `<div class="sheet-wrap">${window.PermitFormLayout.render(d, t, pvCtx) || ''}</div>`; } catch (err) { box.innerHTML = ''; }
+        window.PrintKit.fitPdfText(box); window.PrintKit.fitSheets(box);
+      }, 200);
+    }
+    preview();
     view.addEventListener('input', e => {
       const p = e.target.dataset.bind;
       if (p && e.target.type !== 'checkbox') setPath(d, p, e.target.value);
+      preview();
     });
+    view.addEventListener('change', () => preview());
+    view.addEventListener('click', e => { if (e.target.closest('[data-today],[data-clear],[data-gasfill],[data-allchk]')) setTimeout(preview, 0); });
     view.addEventListener('change', e => {
       const el = e.target;
       if (el.dataset.bind && el.type === 'checkbox') setPath(d, el.dataset.bind, el.checked);
@@ -593,7 +617,7 @@
   /* ---------- 기록(로그) — 보기 전용 ---------- */
   const LOG_ACTIONS = ['허가서 발행', '허가서 수정', '상태 변경', '허가서 삭제', '서명', '서명 삭제', '수정 거부', 'QR 열기', 'QR 닫기',
     '공사 등록', '공사 수정', '공사 삭제', '교육 작성', '교육 수정', '교육 삭제', '교육 서명',
-    '장비 서류 작성', '장비 서류 수정', '장비 서류 삭제', '배치도 등록', '로그인', '로그인 실패', '가입 신청', '가입 처리'];
+    '장비 서류 작성', '장비 서류 수정', '장비 서류 결재', '장비 서류 삭제', '배치도 등록', '로그인', '로그인 실패', '가입 신청', '가입 처리'];
   const ACT_CLS = { '수정 거부': 'bad', '허가서 삭제': 'bad', '서명 삭제': 'bad', '교육 삭제': 'bad', '공사 삭제': 'bad', '장비 서류 삭제': 'bad', '로그인 실패': 'warn', '허가서 수정': 'warn', '교육 수정': 'warn', '상태 변경': 'warn' };
   function logTable(rows, onePermit) {
     if (!rows.length) return '<div class="empty">기록이 없습니다.</div>';
@@ -707,6 +731,7 @@
     if (page === 'sign' && arg && code) return window.SignKit.visitorPage(app, decodeURIComponent(arg), decodeURIComponent(code));
     if (page === 'esign' && arg && code) return window.EduKit.visitor(app, decodeURIComponent(arg), decodeURIComponent(code));
     if (page === 'asign' && arg && code) return window.EduKit.apprVisitor(app, decodeURIComponent(arg), decodeURIComponent(code));
+    if (page === 'qsign' && arg && code) return window.EquipKit.apprVisitor(app, decodeURIComponent(arg), decodeURIComponent(code));
     if (!TOKEN || !ME) return renderAuth('login');
     const ectx = { token: TOKEN, me: ME, fail, go, isAdmin, logTable };
     if (page === 'new') {
@@ -740,7 +765,7 @@
 
   /* ---------- 시작 ---------- */
   (function init() {
-    if (/^#\/(sign|esign|asign)\//.test(location.hash)) return route();
+    if (/^#\/(sign|esign|asign|qsign)\//.test(location.hash)) return route();
     const t = loadToken();
     if (!t) return renderAuth('login');
     app.innerHTML = '<div class="card auth empty">접속 중…</div>';

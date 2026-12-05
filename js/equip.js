@@ -53,6 +53,27 @@
     }
   };
   const SURVEY = ['운반로 노폭·경사 및 포장상태', '상·하차 장소 지반상태 (부동침하·갓길 붕괴)', '운반로상 지장물(가공선·구조물) 및 보행자 동선'];
+  // 위험성평가 문구 모음 (고르면 빈 줄부터 채움) — 장비별 + 공통. 필요하면 여기 줄을 더하면 됨
+  const RISK_COMMON = [
+    ['장비 이동', '작업장 내 주행 중 근로자 충돌', '제한속도 10km/h 준수, 유도자 배치, 경광등·후진경보기 작동'],
+    ['후진', '후방 사각지대 근로자 협착·충돌', '후진경보기·후방카메라 확인, 유도자 신호 준수'],
+    ['운전위치 이탈', '장비 미끄러짐·임의 작동', '작업장치를 지면에 내림, 원동기 정지·키 제거, 고임목 설치'],
+    ['가공선 주변 작업', '붐·적재함의 가공선 접촉으로 감전', '가공선 이격거리 확보, 신호수 배치, 필요 시 절연 방호'],
+    ['지반 불량 구간', '부동침하·갓길 붕괴로 장비 전도', '지반 상태 사전 확인, 철판 깔기, 갓길 접근 금지'],
+    ['정비·점검', '작업장치 낙하로 협착', '안전지주·안전블록 사용, 원동기 정지 후 작업'],
+    ['야간·우천 작업', '시야 불량으로 충돌·추락', '조명 설치, 작업 중지 기준 준수'],
+    ['PSM 설비 인근 작업', '배관·설비 충돌로 가스(암모니아·LNG) 누출', '설비 이격·방호 설치, 작업반경 통제, 누출 시 비상조치'],
+    ['보행자 동선 교차', '작업구간 통과 근로자·차량과 충돌', '통제구역 설정, 우회로 안내, 유도자 배치']
+  ];
+  const RISK_EXTRA = {
+    '덤프트럭': [['적재', '과적으로 제동 불량·전도', '적재정량 준수, 적재함 덮개 설치']],
+    '굴삭기': [['인양 작업', '굴삭기 자재 인양 중 낙하', '주용도 외 사용 금지(인양 금지), 인양은 기중기 사용']],
+    '크레인': [['줄걸이', '와이어로프 파단·훅 해지로 낙하', '와이어로프·훅 해지장치 점검, 정격하중 준수']]
+  };
+  const APPR = { staff: '담당', safety: '안전관리자', super: '관리감독자' };
+  const SURVEY_LIB = ['운반로 노폭·경사 및 포장상태', '상·하차 장소 지반상태 (부동침하·갓길 붕괴)', '운반로상 지장물(가공선·구조물) 및 보행자 동선',
+    '작업장소 지형 및 지반상태', '지하매설물(배관·전선) 유무 및 위치', '작업반경 내 장애물·인접 설비', '가공선(전선) 높이 및 이격거리', '장비 설치 장소 지내력(아웃트리거 받침)'];
+  const STATE_LIB = ['양호', '보통', '불량 → 조치 후 작업', '해당 없음'];
   const CHECKS = ['운전자 교육은 실시하였는가(운전위치 이탈시 조치포함)?', '지반의 부동침하 대책,장비의 전도방지 대책은 양호한가?',
     '작업장소 주변 근로자 출입통제 또는 유도자는 배치하였는가(신호방법 포함)?', '자재의 낙하,전도방지조치는 하였는가?', '기타 차량계 하역운반/건설기계 사용 작업시 안전대책 수립상태는 양호한가?'];
   const METHODS = ['1. 사전 작업장소 파악 및 작업계획 숙지', '2. 현장내 제한속도 시속 10km이하 준수 철저', '3. 전도등의 위험을 방지하기 위하여 신호수 배치철저',
@@ -154,7 +175,10 @@
     V(1067, 1361, 1569, 1430, d.driver.name); V(1067, 1430, 1569, 1500, d.driver.license); V(1067, 1500, 1569, 1569, d.driver.phone);
     V(323, 1650, 823, 1719, d.cargo.kind); V(1067, 1650, 1569, 1719, d.cargo.size); V(323, 1719, 823, 1789, d.cargo.weight); V(1067, 1719, 1569, 1789, d.cargo.tie);
     const CY = [1870, 1940, 2010, 2079, 2148, 2216];
-    CHECKS.forEach((s, i) => { tx(330, CY[i], 1418, CY[i + 1], esc(s), { a: 'l' }); if (d.checks[i]) tx(1423, CY[i], 1569, CY[i + 1], esc(d.checks[i])); });
+    // 오른쪽 칸: 고른 값(O·X)이 있으면 그 글자, 없으면 「O / X」를 찍어 현장에서 손으로 표시
+    CHECKS.forEach((s, i) => { tx(330, CY[i], 1418, CY[i + 1], esc(s), { a: 'l' }); tx(1423, CY[i], 1569, CY[i + 1], d.checks[i] ? esc(d.checks[i]) : 'O&nbsp;&nbsp;/&nbsp;&nbsp;X', { raw: true, fs: d.checks[i] ? 30 : 27.7, b: !!d.checks[i] }); });
+    const ap = (opt && opt.appr) || {};
+    [['staff', 1131], ['safety', 1277], ['super', 1423]].forEach(([k, x]) => { const a = ap[k]; if (a && a.image) p.html(`<img class="fl-sig" src="${esc(a.image)}" alt="" style="left:${x + 4}px;top:219px;width:138px;height:117px">`); });
     return p.sheet();
   }
   function page2() {
@@ -259,7 +283,7 @@
       projects = (await window.api('listProjects', ctx.token)).projects;
       if (id || copyFrom) {
         d = await window.api('getEquip', ctx.token, id || copyFrom);
-        if (copyFrom) { ['id', 'approved', 'no', 'model', 'inspect', 'inspectTo', 'insurer', 'insurance', 'insTo', 'driverEdu'].forEach(k => delete d[k]); d.driver = { name: '', license: d.driver.license, phone: '' }; d.planDate = today(); }
+        if (copyFrom) { ['id', 'approved', 'appr', 'link', 'no', 'model', 'inspect', 'inspectTo', 'insurer', 'insurance', 'insTo', 'driverEdu'].forEach(k => delete d[k]); d.driver = { name: '', license: d.driver.license, phone: '' }; d.planDate = today(); }
       } else {
         d = blank(projects.find(p => p.id === projectId));
         const pj = projects.find(p => p.id === projectId);
@@ -276,6 +300,7 @@
     v.innerHTML = `
       <div class="page-head"><div><h1>${id ? '장비 작업계획서 수정' : '새 장비 작업계획서'}</h1><div class="muted small">회사 「차량계 하역운반/건설기계 작업계획서」 양식(3쪽) 그대로 출력됩니다. 빈칸은 인쇄물에 빈칸으로 나옵니다.</div></div>
         <div class="actions"><a class="btn ghost" href="${id ? '#/equip/' + esc(id) : '#/equip'}">취소</a><button class="btn" data-save>저장</button></div></div>
+      <div class="ed-wrap"><div class="ed-left">
       <section class="card"><h2><span class="step">1</span>장비 <small class="muted">장비를 고르면 작업방법·위험성평가·주용도·자격 기본값이 채워집니다</small></h2>
         <div class="grid3">
           <label class="fld"><span>공사</span><select data-p="projectId"><option value="">(공사 미지정)</option>${projects.map(p => `<option value="${esc(p.id)}" ${p.id === d.projectId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
@@ -299,25 +324,62 @@
       </section>
       <section class="card"><h2><span class="step">3</span>화물제원 <small class="muted">차량계 하역운반기계에 한함</small></h2>
         <div class="grid4">${F('화물종류', 'cargo.kind')}${F('화물규격(mm)', 'cargo.size')}${F('화물중량', 'cargo.weight')}${F('결속방법', 'cargo.tie')}</div></section>
-      <section class="card"><h2><span class="step">4</span>위험포인트 안전점검 <small class="muted">오른쪽 칸 (예: ○, 양호)</small> <button type="button" class="link" id="eqAllOk">모두 「양호」</button></h2>
-        ${CHECKS.map((s, i) => `<div class="eq-chk"><span>${esc(s)}</span><input data-p="checks.${i}" value="${g('checks.' + i)}" maxlength="10"></div>`).join('')}</section>
-      <section class="card"><h2><span class="step">5</span>위험성평가 · 사전조사</h2>
+      <section class="card"><h2><span class="step">4</span>위험포인트 안전점검 <small class="muted">기본은 인쇄물에 「O / X」 — 현장에서 손으로 표시</small></h2>
+        ${CHECKS.map((s, i) => `<div class="eq-chk"><span>${esc(s)}</span><select data-p="checks.${i}">${[['', '수기 (O / X 인쇄)'], ['O', 'O'], ['X', 'X']].map(([val, lb]) => `<option value="${val}" ${(d.checks[i] || '') === val ? 'selected' : ''}>${lb}</option>`).join('')}${d.checks[i] && ['O', 'X'].indexOf(d.checks[i]) < 0 ? `<option selected>${esc(d.checks[i])}</option>` : ''}</select></div>`).join('')}</section>
+      <section class="card"><h2><span class="step">5</span>위험성평가 · 사전조사 <button type="button" class="btn ghost sm" id="eqRiskLib">📚 위험요인 문구 고르기</button></h2>
+        <p class="hint">문구 모음에서 체크하면 빈 줄부터 채워집니다. 채운 뒤 현장에 맞게 고치세요. 사전조사 항목·상태도 칸을 누르면 고를 수 있는 목록이 나옵니다.</p>
         <table class="eq-risk"><thead><tr><th>작업내용</th><th>위험요인</th><th>안전대책</th></tr></thead><tbody>
           ${[0, 1, 2, 3].map(i => `<tr><td><input data-p="risks.${i}.work" value="${g('risks.' + i + '.work')}"></td><td><textarea rows="2" data-p="risks.${i}.hazard">${g('risks.' + i + '.hazard')}</textarea></td><td><textarea rows="2" data-p="risks.${i}.measure">${g('risks.' + i + '.measure')}</textarea></td></tr>`).join('')}
         </tbody></table>
         <table class="eq-risk" style="margin-top:10px"><thead><tr><th>사전조사내용</th><th style="width:30%">상태</th></tr></thead><tbody>
-          ${[0, 1, 2].map(i => `<tr><td><input data-p="survey.${i}.item" value="${g('survey.' + i + '.item')}"></td><td><input data-p="survey.${i}.state" value="${g('survey.' + i + '.state')}" placeholder="예) 양호"></td></tr>`).join('')}
+          ${[0, 1, 2].map(i => `<tr><td><input data-p="survey.${i}.item" list="eqSurveyLib" value="${g('survey.' + i + '.item')}"></td><td><input data-p="survey.${i}.state" list="eqStateLib" value="${g('survey.' + i + '.state')}" placeholder="예) 양호"></td></tr>`).join('')}
         </tbody></table>
+        <datalist id="eqSurveyLib">${SURVEY_LIB.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+        <datalist id="eqStateLib">${STATE_LIB.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
 </section>
+      </div>
+      <div class="ed-right"><div class="fpv-tabs"><span class="muted small">인쇄 미리보기 (입력하면 바로 바뀜)</span>${[1, 2, 3].map(n => `<button type="button" class="${n === 1 ? 'on' : ''}" data-pvp="${n}">${n}쪽</button>`).join('')}</div><div class="sheets" id="eqPv"></div></div>
+      </div>
       <section class="card"><h2><span class="step">6</span>작업장소 및 운행경로 <small class="muted">회사 배치도 위에 장비·지휘자·유도자·작업원·동선·통제구역 표시 (PC에서)</small></h2>
         <div id="eqMap"><div class="muted small">배치도 불러오는 중…</div></div></section>
       <div class="form-foot"><button class="btn big" data-save>저장</button></div>`;
-    v.addEventListener('input', e => { const p = e.target.dataset.p; if (p) K.setPath(d, p, e.target.value); });
+    // 미리보기 (한 쪽씩)
+    let pvPage = 1, pvT = null, BASE = null;
+    const pv = v.querySelector('#eqPv');
+    const preview = () => {
+      clearTimeout(pvT);
+      pvT = setTimeout(() => {
+        const h = pvPage === 1 ? page1(d, { appr: d.appr }) : pvPage === 2 ? page2() : page3(d, { mapHtml: d.map && d.map.items && d.map.items.length && BASE ? window.MapKit.printHtml(d.map, BASE) : '' });
+        pv.innerHTML = `<div class="sheet-wrap">${h}</div>`;
+        window.PrintKit.fitPdfText(pv); window.PrintKit.fitSheets(pv);
+      }, 150);
+    };
+    v.querySelectorAll('[data-pvp]').forEach(b => { b.onclick = () => { pvPage = +b.dataset.pvp; v.querySelectorAll('[data-pvp]').forEach(x => x.classList.toggle('on', x === b)); preview(); }; });
+    v.addEventListener('input', e => { const p = e.target.dataset.p; if (p) K.setPath(d, p, e.target.value); preview(); });
     v.addEventListener('change', e => {
       const el = e.target, p = el.dataset.p;
-      if (!p) return;
-      K.setPath(d, p, el.value);
+      if (p) K.setPath(d, p, el.value);
+      preview();
     });
+    // 위험요인 문구 고르기
+    v.querySelector('#eqRiskLib').onclick = () => {
+      const lib = (PRESET[d.kind] ? PRESET[d.kind].risks : []).concat(RISK_EXTRA[d.kind] || []).map(x => [x, d.kind]).concat(RISK_COMMON.map(x => [x, '공통']));
+      const m = S.modal('위험요인 문구 고르기', `<p class="hint" style="margin-top:0">체크한 문구가 위험성평가의 빈 줄부터 들어갑니다 (최대 4줄). ${d.kind ? `「${esc(d.kind)}」 문구가 위에 있습니다.` : '장비를 먼저 고르면 그 장비 문구도 나옵니다.'}</p>
+        <div class="eq-lib">${lib.map(([r, g2], i) => `<label class="check"><input type="checkbox" data-li="${i}"><span><span class="badge" style="--c:${g2 === '공통' ? '#7a8794' : '#1f5fae'}">${esc(g2)}</span> <b>${esc(r[0])}</b> — ${esc(r[1])}<br><small class="muted">대책: ${esc(r[2])}</small></span></label>`).join('')}</div>
+        <div class="sg-btns"><button class="btn ghost" data-x2>취소</button><button class="btn" data-ok>넣기</button></div>`);
+      m.root.querySelector('[data-x2]').onclick = m.close;
+      m.root.querySelector('[data-ok]').onclick = () => {
+        const picked = [...m.root.querySelectorAll('[data-li]:checked')].map(c => lib[+c.dataset.li][0]);
+        let slot = 0, put = 0;
+        picked.forEach(r => {
+          while (slot < 4 && (d.risks[slot].work || d.risks[slot].hazard || d.risks[slot].measure)) slot++;
+          if (slot < 4) { d.risks[slot] = { work: r[0], hazard: r[1], measure: r[2] }; slot++; put++; }
+        });
+        d.risks.forEach((r, i) => ['work', 'hazard', 'measure'].forEach(f => { const x = v.querySelector(`[data-p="risks.${i}.${f}"]`); if (x) x.value = r[f]; }));
+        if (put < picked.length) toastMsg(`빈 줄이 모자라 ${put}개만 넣었습니다. 바꿀 줄을 비운 뒤 다시 고르세요.`);
+        m.close(); preview();
+      };
+    };
     const ks = v.querySelector('#eqKindSel'), ke = v.querySelector('#eqKindEtc');
     const setKind = val => {
       d.kind = val;
@@ -335,9 +397,10 @@
       if (!box) return;
       if (!base) { box.innerHTML = `<p class="warn-t">회사 배치도가 아직 등록되지 않았습니다. ${ctx.isAdmin() ? '<a href="#/equip">장비 서류 목록</a> 아래 「회사 배치도」에서 올려 주세요.' : '관리자에게 등록을 부탁하세요.'} (그 전까지는 빈칸으로 인쇄 — 손으로 그림)</p>`; return; }
       if (!d.map || !d.map.crop) d.map = window.MapKit.defaultMap(base);
-      window.MapKit.editor(box, d.map, base, m => { d.map = m; });
+      BASE = base; preview();
+      window.MapKit.editor(box, d.map, base, m => { d.map = m; if (pvPage === 3) preview(); });
     }).catch(e => { const box = v.querySelector('#eqMap'); if (box) box.innerHTML = `<p class="warn-t">배치도를 불러오지 못했습니다: ${esc(e.message)}</p>`; });
-    v.querySelector('#eqAllOk').onclick = () => { d.checks = d.checks.map(() => '양호'); v.querySelectorAll('[data-p^="checks."]').forEach(x => { x.value = '양호'; }); };
+    preview();
     v.querySelectorAll('[data-save]').forEach(b => {
       b.onclick = async () => {
         const q = s => v.querySelector(`[data-p="${s}"]`), need = [];
@@ -347,7 +410,7 @@
         if (K.markNeed(v, need)) return;
         const btns = v.querySelectorAll('[data-save]'); btns.forEach(x => { x.disabled = true; });
         try {
-          const body = Object.assign({}, d, { id: id || null }); ['project', 'driverEdu'].forEach(k => delete body[k]);
+          const body = Object.assign({}, d, { id: id || null }); ['project', 'driverEdu', 'appr', 'link'].forEach(k => delete body[k]);
           const r = await window.api('saveEquip', ctx.token, body);
           toastMsg('저장했습니다.'); ctx.go('#/equip/' + r.id);
         } catch (e) { ctx.fail(e); } finally { btns.forEach(x => { x.disabled = false; }); }
@@ -364,7 +427,7 @@
     function drawSheets() {
       const box = v.querySelector('#eqSheets');
       const mapHtml = d.map && d.map.items && d.map.items.length ? window.MapKit.printHtml(d.map, base) : '';
-      box.innerHTML = [page1(d), page2(), page3(d, { mapHtml })].map((h, i) => `<div class="sheet-wrap ${i ? '' : 'first'}">${h}</div>`).join('');
+      box.innerHTML = [page1(d, { appr: d.appr }), page2(), page3(d, { mapHtml })].map((h, i) => `<div class="sheet-wrap ${i ? '' : 'first'}">${h}</div>`).join('');
       window.PrintKit.fitPdfText(box); window.PrintKit.fitSheets(box);
     }
     function draw() {
@@ -380,8 +443,13 @@
           ${!st.ok ? `<div class="lock-note" style="background:#fdecea;border-color:#f1b0a8">미비: <b>${esc(st.miss.join(', '))}</b></div>` : ''}
           ${st.warn.length ? `<div class="lock-note">⚠ ${esc(st.warn.join(', '))}</div>` : ''}
           <section class="card"><h2 style="margin:0 0 8px">투입 전 확인</h2>
-            <div class="ed-appr"><b>계획서 결재 (종이)</b> ${d.approved ? `<span class="ok-t">✓ 결재 완료 ${esc(String(d.approved).slice(0, 10))}</span>` : '<span class="warn-t">결재 대기</span>'}
-              ${canEdit ? `<button class="btn sm ${d.approved ? 'ghost' : ''}" id="eqAppr">${d.approved ? '결재 완료 취소' : '결재 완료로 표시'}</button>` : ''}</div>
+            <div class="ed-appr"><b>계획서 결재</b> ${d.approved ? `<span class="ok-t">✓ 결재 완료 ${esc(String(d.approved).slice(0, 10))}</span>` : '<span class="warn-t">결재 대기</span>'}
+              ${!d.approved ? `<button class="btn sm ok" id="eqQr">📱 결재 QR·링크</button>` : ''}
+              ${canEdit ? `<button class="btn sm ghost" id="eqAppr">${d.approved ? '결재 완료 취소' : '종이로 결재함 (완료 표시)'}</button>` : ''}</div>
+            <div class="eq-appr">${Object.keys(APPR).map(k => { const a = (d.appr || {})[k]; return `<div><b>${APPR[k]}</b>
+              ${a ? `<span class="ok-t">✓ ${esc(a.name)} · ${esc(String(a.at).slice(5, 16))} (${a.via === 'QR' ? 'QR' : '직접'})</span><img class="ed-sig" src="${esc(a.image)}" alt="">${canEdit ? `<button class="link" data-apdel="${k}" style="color:var(--bad)">지우기</button>` : ''}`
+              : `<span class="warn-t">서명 대기</span> <button class="btn sm" data-apsign="${k}">직접 서명</button>`}</div>`; }).join('')}</div>
+            <p class="hint" style="margin:0 0 6px">세 칸이 모두 서명되면 자동으로 「결재 완료」가 됩니다. QR을 열면 결재자가 폰에서 계획서 3쪽을 확인하고 자기 칸에 서명합니다.</p>
             <div class="ed-appr"><b>운전원 교육이수 확인서</b> ${d.driverEdu ? `<span class="ok-t">✓ ${esc(d.driverEdu.name)} · ${esc(d.driverEdu.at)}</span> <a href="#/edu/${esc(d.driverEdu.eduId)}">교육 보기</a>`
               : `<span class="warn-t">아직 — 안전교육 QR에서 이 장비(${esc(d.no)})를 고르고 확인서에 서명하면 자동으로 표시됩니다.</span>`}</div>
             <div class="ed-appr"><b>작업장소 도면</b> ${d.map && d.map.items && d.map.items.length ? `<span class="ok-t">✓ 기호 ${d.map.items.length}개</span>` : '<span class="muted">안 그림 — 빈칸으로 인쇄 (손으로 그림)</span>'}
@@ -404,6 +472,41 @@
         if (!d.approved && !confirm('종이 결재(담당·안전관리자·관리감독자)가 끝났나요? 「결재 완료」로 표시합니다.')) return;
         try { await window.api('setEquipApproved', ctx.token, d.id, !d.approved); await reload(); } catch (e) { ctx.fail(e); }
       };
+      v.querySelectorAll('[data-apsign]').forEach(b => {
+        b.onclick = () => {
+          const k = b.dataset.apsign;
+          const m = S.modal(`결재 서명 (${APPR[k]})`, '<div id="apF"></div>');
+          S.signFlow(m.root.querySelector('#apF'), { name: k === 'staff' ? ctx.me.name : '', cancel: m.close,
+            what: `<b>${esc(d.kind)} ${esc(d.no)}</b> 작업계획서 결재란 「${APPR[k]}」에 들어갑니다.`,
+            submit: async (name, png) => { await window.api('saveEquipAppr', ctx.token, d.id, k, name, png); m.close(); toastMsg('결재 서명을 저장했습니다.'); await reload(); } });
+        };
+      });
+      v.querySelectorAll('[data-apdel]').forEach(b => {
+        b.onclick = async () => {
+          const why = prompt(`「${APPR[b.dataset.apdel]}」 결재 서명을 지우는 사유를 적어 주세요 (기록에 남음)`) || '';
+          if (why.trim().length < 2) return;
+          try { await window.api('deleteEquipAppr', ctx.token, d.id, b.dataset.apdel, why); await reload(); } catch (e) { ctx.fail(e); }
+        };
+      });
+      const qr = $('#eqQr');
+      if (qr) qr.onclick = async () => {
+        try {
+          const link = d.link || await window.api('openEquipLink', ctx.token, d.id);
+          const url = location.origin + location.pathname + '#/qsign/' + encodeURIComponent(d.id) + '/' + encodeURIComponent(link.code);
+          const m = S.modal('작업계획서 결재 서명 받기', `<div style="text-align:center">${S.qrImg(url)}</div>
+            <p class="small">담당·안전관리자·관리감독자가 QR을 찍거나 링크를 받아, 폰에서 계획서를 확인하고 자기 칸에 서명합니다.</p>
+            <div class="sg-share"><button class="btn sm" data-c="msg">안내 문구 + 링크 복사</button><button class="btn sm ghost" data-c="url">링크만 복사</button><button class="btn sm bad" data-c="close">결재 QR 닫기</button></div>
+            <div class="sg-url">${esc(url)}</div>`);
+          m.root.querySelectorAll('[data-c]').forEach(x => {
+            x.onclick = async () => {
+              if (x.dataset.c === 'close') { await window.api('closeEquipLink', ctx.token, d.id); m.close(); return reload(); }
+              const msg = `[작업계획서 결재 요청]\n${d.project ? d.project.name + ' · ' : ''}${d.kind} ${d.no} (${d.vendor})\n아래 링크에서 계획서를 확인하고 본인 결재 칸에 서명해 주세요.\n${url}`;
+              if (await S.copyText(x.dataset.c === 'msg' ? msg : url)) toastMsg('복사했습니다.');
+            };
+          });
+          if (!d.link) d.link = link;
+        } catch (e) { ctx.fail(e); }
+      };
       const del = $('#eqDel');
       if (del) del.onclick = async () => {
         if (!confirm('이 장비 서류를 삭제할까요?')) return;
@@ -418,5 +521,35 @@
     draw();
   }
 
-  window.EquipKit = { list, form, view, statusTable, bindTable, page1, page2, page3, KINDS };
+  /* ---------- QR·링크: 작업계획서 결재 (로그인 없음) ---------- */
+  function apprVisitor(app, id, code) {
+    app.innerHTML = '<header class="top"><h1>작업계획서 결재</h1></header><main class="sgv" id="qsv"><div class="card empty">불러오는 중…</div></main>';
+    const v = app.querySelector('#qsv');
+    const closed = msg => { v.innerHTML = `<div class="card sg-closed"><div class="sg-big">🔒</div><h2>결재 서명 받기가 닫혀 있습니다</h2><p class="muted">${esc(msg)}</p></div>`; };
+    const load = () => window.api('equipApprInfo', id, code).then(info => {
+      const d = info.rec, left = Object.keys(APPR).filter(k => info.signed.indexOf(k) < 0);
+      if (!left.length) return closed('세 칸 모두 서명되었습니다.');
+      v.innerHTML = `<div class="card sg-sum"><div class="muted small">${esc(info.project)}</div>
+          <h2 style="margin:4px 0">${esc(d.kind)} ${esc(d.no)}</h2><div class="muted small">${esc(d.vendor)} · 운전원 ${esc((d.driver || {}).name || '-')}</div></div>
+        <div class="card"><b>작업계획서 (인쇄물 그대로)</b> <span class="muted small">두 손가락으로 확대</span><div class="sheets" id="qsPv" style="margin-top:8px"></div></div>
+        <div class="card"><h2>결재 서명</h2>
+          <div class="es-gender" id="qsWho">${left.map((k, i) => `<label><input type="radio" name="qsW" value="${k}" ${i ? '' : 'checked'}> ${APPR[k]}</label>`).join('')}</div>
+          <p class="hint">서명된 칸: ${info.signed.map(k => APPR[k]).join(', ') || '없음'}</p><div id="qsFlow"></div></div>`;
+      const pv = v.querySelector('#qsPv');
+      pv.innerHTML = [page1(d, {}), page2(), page3(d, { mapHtml: '' })].map(h => `<div class="sheet-wrap">${h}</div>`).join('');
+      window.PrintKit.fitPdfText(pv); window.PrintKit.fitSheets(pv);
+      S.signFlow(v.querySelector('#qsFlow'), {
+        what: '고른 결재 칸에 서명이 들어갑니다.',
+        submit: async (name, png) => {
+          const k = (v.querySelector('input[name="qsW"]:checked') || {}).value;
+          try { await window.api('equipApprSubmit', id, code, k, name, png); }
+          catch (e) { if (/닫혀|이미/.test(S.errMsg(e))) return closed(S.errMsg(e)); throw e; }
+          v.innerHTML = `<div class="card sg-closed"><div class="sg-big">✅</div><h2>결재 서명이 저장되었습니다</h2><p><b>${esc(name)}</b> · ${APPR[k]}</p><p class="muted">이 창을 닫아도 됩니다.</p></div>`;
+        }
+      });
+    }).catch(e => closed(S.errMsg(e)));
+    load();
+  }
+
+  window.EquipKit = { apprVisitor, list, form, view, statusTable, bindTable, page1, page2, page3, KINDS };
 })();

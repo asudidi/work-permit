@@ -335,3 +335,8 @@ table.eq-risk textarea { min-height: 0; }
 .eq-lib .check { align-items: flex-start; padding: 6px 0; border-bottom: 1px solid var(--line); }
 @media (max-width: 900px) { .ed-right { position: static; } }
 main:has(.ed-wrap) { max-width: 1440px; }   /* 미리보기가 붙은 작성 화면은 넓게 */
+/* 도면 크게 그리기 (2026-12-06) */
+.mk-full { position: fixed; inset: 0; z-index: 40; background: #fff; padding: 12px 16px; overflow: auto; }
+.mk-full .mk-box { width: min(100%, calc((100vh - 200px) * 1470 / 620)); margin: 0 auto; }
+.eq-ox { flex: none; width: 90px; text-align: center; font-size: 15px; letter-spacing: 1px; }
+.eq-chk span { min-width: 0; }

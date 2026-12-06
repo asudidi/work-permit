@@ -277,7 +277,7 @@
           <h3>관련설비별 확인자 이름</h3>
           <div class="grid2">${t.checks[0].items.map((it, ii) => field(esc(it.split(':')[0].trim()) + ' 확인자', `names.c${ii}`)).join('')}</div>` : '';
         return `
-          <section class="card sheet-card" style="--c:${t.color}">
+          <section class="card sheet-card" data-tid="${t.id}" style="--c:${t.color}">
             <h2><span class="step">${5 + i}</span>${esc(t.name)}</h2>
             ${extras ? `<div class="grid2">${extras}</div>` : ''}
             <h3>${esc(t.linked.label)} <small class="muted">체크 → 인쇄 시 ■</small></h3>
@@ -319,12 +319,28 @@
         if (!types.length) { tabs.innerHTML = '<span class="muted small">인쇄 미리보기 — 허가서 종류를 고르면 나타납니다</span>'; box.innerHTML = ''; return; }
         if (!types.some(t => t.id === pvType)) pvType = types[0].id;
         tabs.innerHTML = '<span class="muted small">인쇄 미리보기</span>' + types.map(t => `<button type="button" data-pvt="${t.id}" class="${t.id === pvType ? 'on' : ''}">${esc(t.short)}</button>`).join('');
-        tabs.querySelectorAll('[data-pvt]').forEach(b => { b.onclick = () => { pvType = b.dataset.pvt; preview(); }; });
+        tabs.querySelectorAll('[data-pvt]').forEach(b => { b.onclick = () => setType(b.dataset.pvt, true); });
         const t = types.find(x => x.id === pvType);
         try { box.innerHTML = `<div class="sheet-wrap">${window.PermitFormLayout.render(d, t, pvCtx) || ''}</div>`; } catch (err) { box.innerHTML = ''; }
         window.PrintKit.fitPdfText(box); window.PrintKit.fitSheets(box);
       }, 200);
     }
+    // 작성 중인 허가서로 미리보기 자동 전환 (입력·스크롤), 퀵 메뉴를 누르면 그 허가서 입력칸으로 이동 (2026-12-06)
+    // 작업정보·신청인 등 공통 칸에서는 보던 허가서를 그대로 둠
+    let hold = 0;
+    function setType(tid, jump) {
+      if (tid !== pvType) { pvType = tid; preview(); }
+      if (jump) { const card = view.querySelector(`[data-tid="${tid}"]`); if (card) { hold = Date.now() + 1200; K.scrollToEl(card); } }
+    }
+    view.addEventListener('focusin', e => { const c = e.target.closest('[data-tid]'); if (c) { hold = Date.now() + 800; setType(c.dataset.tid); } });
+    const onScroll = () => {
+      if (!document.body.contains(view) || !view.querySelector('#pfPv')) return window.removeEventListener('scroll', onScroll);
+      if (Date.now() < hold) return;
+      const mid = window.innerHeight * 0.4;
+      const c = [...view.querySelectorAll('[data-tid]')].find(x => { const r = x.getBoundingClientRect(); return r.top <= mid && r.bottom >= mid; });
+      if (c) setType(c.dataset.tid);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
     preview();
     view.addEventListener('input', e => {
       const p = e.target.dataset.bind;

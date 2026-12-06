@@ -134,6 +134,13 @@
     }
     return list.length;
   }
-  window.Kit = { markNeed, lockEditable, DONE_TIMES, doneTimeOptions, fmtDoneTime, TYPES, typeById, esc, nl, pad, today, STATUSES, GAS_ROUNDS, setPath, getPath, fillGasTimes,
+  // 칸으로 화면 이동 (부드럽게, 안 움직이면 바로) — 퀵 메뉴용
+  function scrollToEl(el) {
+    const top = Math.max(0, el.getBoundingClientRect().top + window.scrollY - 12);
+    const y0 = window.scrollY;
+    try { window.scrollTo({ top, behavior: 'smooth' }); } catch (e) { window.scrollTo(0, top); }
+    setTimeout(() => { if (Math.abs(window.scrollY - y0) < 2 && Math.abs(top - y0) > 2) window.scrollTo(0, top); }, 120);
+  }
+  window.Kit = { markNeed, scrollToEl, lockEditable, DONE_TIMES, doneTimeOptions, fmtDoneTime, TYPES, typeById, esc, nl, pad, today, STATUSES, GAS_ROUNDS, setPath, getPath, fillGasTimes,
     blankDraft, rememberPeople, ensureSheet, normalize, copyOf, recNo, linkedOn, fmtWorkTime };
 })();

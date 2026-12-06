@@ -26,11 +26,17 @@
     }).finally(() => { LOADING = null; });
     return LOADING;
   }
-  function defaultMap(base) {
-    const h = base.w / (base.h * RATIO);
-    return h <= 1 ? { crop: { x: 0, y: (1 - h) / 2, w: 1, h }, items: [] } : { crop: { x: (1 - 1 / h) / 2, y: 0, w: 1 / h, h: 1 }, items: [] };
-  }
+  // 가장 많이 줄였을 때 = 배치도 전체가 칸 안에 들어오는 크기 (2026-12-06: 입구~히트펌프동이 한 화면에)
+  const maxW = base => Math.max(1, base.h * RATIO / base.w);
   const fixCrop = (c, base) => { c.h = c.w * base.w / (base.h * RATIO); return c; };
+  // 배치도보다 넓게 보이면 가운데 정렬(여백이 양쪽 같게), 아니면 배치도 밖으로 나가지 않게
+  function clampCrop(c, base) {
+    fixCrop(c, base);
+    c.x = c.w >= 1 ? (1 - c.w) / 2 : Math.max(0, Math.min(1 - c.w, c.x));
+    c.y = c.h >= 1 ? (1 - c.h) / 2 : Math.max(0, Math.min(1 - c.h, c.y));
+    return c;
+  }
+  function defaultMap(base) { return { crop: clampCrop({ x: 0, y: 0, w: maxW(base) }, base), items: [] }; }
 
   /* ---------- 그리기 (화면·인쇄 공용) — 부모 칸을 가득 채우는 HTML ---------- */
   function render(map, base, opt = {}) {
@@ -83,6 +89,7 @@
 
   /* ---------- 편집기 ---------- */
   function editor(host, map, base, onChange) {
+    clampCrop(map.crop, base);
     let tool = 'select', sel = -1, ortho = true, draft = null, drag = null, rectDraft = null;
     const hist = [];
     host.innerHTML = `
@@ -90,6 +97,7 @@
       <div class="mk-tools">
         <button type="button" class="mk-tool" data-z="1.25">＋ 확대</button><button type="button" class="mk-tool" data-z="0.8">－ 축소</button>
         <button type="button" class="mk-tool" data-act="fit">전체 보기</button>
+        <button type="button" class="mk-tool" data-act="full">⛶ 크게 그리기</button>
         <button type="button" class="mk-tool" data-act="ortho">직각 맞춤 켬</button>
         <button type="button" class="mk-tool" data-act="finish" hidden>동선 끝내기</button>
         <button type="button" class="mk-tool" data-act="del">고른 것 지우기</button>
@@ -97,7 +105,7 @@
         <button type="button" class="mk-tool" data-act="clear">기호 모두 지우기</button></div>
       <div class="mk-help muted small"></div>
       <div class="mk-box"></div>
-      <div class="muted small" style="margin-top:4px">보이는 그대로 작업계획서 3쪽 「작업장소 및 운행경로」 칸에 인쇄됩니다. 마우스 휠로 확대·축소, 「화면 이동」으로 끌어서 구역을 맞추세요.</div>`;
+      <div class="muted small" style="margin-top:4px">보이는 그대로 작업계획서 3쪽 「작업장소 및 운행경로」 칸에 인쇄됩니다. 마우스 휠로 확대·축소, 「화면 이동」으로 끌어서 구역을 맞추세요. 「전체 보기」는 배치도 전체(양옆 여백은 같게)입니다.</div>`;
     const box = host.querySelector('.mk-box'), help = host.querySelector('.mk-help');
     const HELP = { select: '기호·동선·통제구역을 눌러 고르고 끌어서 옮깁니다. 통제구역은 모서리 □를 끌어 크기를 바꿉니다.', pan: '도면을 끌어서 보이는 구역을 옮깁니다.',
       arrow: '꺾이는 점마다 누르고, 마지막 점에서 두 번 누르거나 [동선 끝내기]. 직각 맞춤이 켜져 있으면 가로·세로 직선만.', zone: '끌어서 네모를 그립니다.', text: '글자를 넣을 곳을 누르세요.' };
@@ -144,10 +152,11 @@
       return Math.abs(p.x - prev[0]) * p.ppx >= Math.abs(p.y - prev[1]) * p.ppy ? [p.x, prev[1]] : [prev[0], p.y];
     };
     function zoom(f, cx, cy) {
-      const c = map.crop, nw = Math.max(0.04, Math.min(1.2, c.w / f));
+      const c = map.crop, nw = Math.max(0.04, Math.min(maxW(base), c.w / f));
       const ax = cx == null ? c.x + c.w / 2 : cx, ay = cy == null ? c.y + c.h / 2 : cy;
       const rx = (ax - c.x) / c.w, ry = (ay - c.y) / c.h;
       c.w = nw; fixCrop(c, base); c.x = ax - rx * c.w; c.y = ay - ry * c.h;
+      clampCrop(c, base);
       changed();
     }
     box.addEventListener('wheel', e => { e.preventDefault(); const p = pt(e); zoom(e.deltaY < 0 ? 1.15 : 1 / 1.15, p.x, p.y); }, { passive: false });
@@ -170,6 +179,7 @@
       if (drag.mode === 'pan') {
         const c = map.crop;
         c.x = drag.c.x - (e.clientX - drag.sx) / drag.r.width * c.w; c.y = drag.c.y - (e.clientY - drag.sy) / drag.r.height * c.h;
+        clampCrop(c, base);
         draw(); return;
       }
       const dx = p.x - drag.sx, dy = p.y - drag.sy;
@@ -225,6 +235,7 @@
       const a = e.target.closest('[data-act]'); if (!a) return;
       const act = a.dataset.act;
       if (act === 'fit') { map.crop = defaultMap(base).crop; changed(); }
+      if (act === 'full') { const on = host.classList.toggle('mk-full'); a.textContent = on ? '✕ 크게 그리기 닫기' : '⛶ 크게 그리기'; document.body.style.overflow = on ? 'hidden' : ''; draw(); }
       if (act === 'ortho') { ortho = !ortho; draw(); }
       if (act === 'finish') finish();
       if (act === 'del' && sel >= 0) { save(); map.items.splice(sel, 1); sel = -1; changed(); }

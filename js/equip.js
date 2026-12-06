@@ -301,7 +301,7 @@
       <div class="page-head"><div><h1>${id ? '장비 작업계획서 수정' : '새 장비 작업계획서'}</h1><div class="muted small">회사 「차량계 하역운반/건설기계 작업계획서」 양식(3쪽) 그대로 출력됩니다. 빈칸은 인쇄물에 빈칸으로 나옵니다.</div></div>
         <div class="actions"><a class="btn ghost" href="${id ? '#/equip/' + esc(id) : '#/equip'}">취소</a><button class="btn" data-save>저장</button></div></div>
       <div class="ed-wrap"><div class="ed-left">
-      <section class="card"><h2><span class="step">1</span>장비 <small class="muted">장비를 고르면 작업방법·위험성평가·주용도·자격 기본값이 채워집니다</small></h2>
+      <section class="card" data-pg="1"><h2><span class="step">1</span>장비 <small class="muted">장비를 고르면 작업방법·위험성평가·주용도·자격 기본값이 채워집니다</small></h2>
         <div class="grid3">
           <label class="fld"><span>공사</span><select data-p="projectId"><option value="">(공사 미지정)</option>${projects.map(p => `<option value="${esc(p.id)}" ${p.id === d.projectId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
           <div class="fld" id="eqKindBox"><span>장비명 <em>*</em></span>
@@ -314,7 +314,7 @@
         <div class="grid3">${F('가입보험사', 'insurer')}${F('보험유효기간 (인쇄 문구)', 'insurance', { ph: '예) 2026.11.26 ~ 2027.11.26' })}${F('보험 만료일 (경고용)', 'insTo', { date: true })}</div>
         <div class="grid3">${F('운전자 성명', 'driver.name')}${F('자격', 'driver.license')}${F('운전자 연락처', 'driver.phone')}</div>
       </section>
-      <section class="card"><h2><span class="step">2</span>작업개요</h2>
+      <section class="card" data-pg="1"><h2><span class="step">2</span>작업개요</h2>
         <div class="grid3">${F('작성일 (인쇄 날짜)', 'planDate', { date: true })}${F('업체명', 'vendor', { req: true })}${F('공종', 'workKind', { ph: '예) 토목공사 (굴착토·토사 운반)' })}</div>
         <div class="grid3">${F('관리책임자 성명', 'mgrName')}${F('관리책임자 연락처', 'mgrPhone')}${F('작업기간', 'period', { ph: '예) 26.12.01~12.30' })}</div>
         <div class="grid3">${F('작업장소', 'place')}${F('운반/이동경로', 'route', { ph: '예) 작업구간(상차) → 정문 → 사토장(하차)' })}${F('제한속도', 'speed')}</div>
@@ -322,11 +322,11 @@
         <div class="grid3">${F('신호방법', 'signal')}${F('근로자교육일시', 'eduDate', { date: true })}${F('개인보호구', 'ppe')}</div>
         ${F('작업방법 및 순서 (3줄 정도)', 'method', { area: true, rows: 3 })}
       </section>
-      <section class="card"><h2><span class="step">3</span>화물제원 <small class="muted">차량계 하역운반기계에 한함</small></h2>
+      <section class="card" data-pg="1"><h2><span class="step">3</span>화물제원 <small class="muted">차량계 하역운반기계에 한함</small></h2>
         <div class="grid4">${F('화물종류', 'cargo.kind')}${F('화물규격(mm)', 'cargo.size')}${F('화물중량', 'cargo.weight')}${F('결속방법', 'cargo.tie')}</div></section>
-      <section class="card"><h2><span class="step">4</span>위험포인트 안전점검 <small class="muted">기본은 인쇄물에 「O / X」 — 현장에서 손으로 표시</small></h2>
-        ${CHECKS.map((s, i) => `<div class="eq-chk"><span>${esc(s)}</span><select data-p="checks.${i}">${[['', '수기 (O / X 인쇄)'], ['O', 'O'], ['X', 'X']].map(([val, lb]) => `<option value="${val}" ${(d.checks[i] || '') === val ? 'selected' : ''}>${lb}</option>`).join('')}${d.checks[i] && ['O', 'X'].indexOf(d.checks[i]) < 0 ? `<option selected>${esc(d.checks[i])}</option>` : ''}</select></div>`).join('')}</section>
-      <section class="card"><h2><span class="step">5</span>위험성평가 · 사전조사 <button type="button" class="btn ghost sm" id="eqRiskLib">📚 위험요인 문구 고르기</button></h2>
+      <section class="card" data-pg="1"><h2><span class="step">4</span>위험포인트 안전점검 <small class="muted">인쇄물에 「O / X」가 찍힘 — 현장에서 손으로 체크</small></h2>
+        ${CHECKS.map(x => `<div class="eq-chk"><span>${esc(x)}</span><b class="eq-ox">O / X</b></div>`).join('')}</section>
+      <section class="card" data-pg="3"><h2><span class="step">5</span>위험성평가 · 사전조사 <button type="button" class="btn ghost sm" id="eqRiskLib">📚 위험요인 문구 고르기</button></h2>
         <p class="hint">문구 모음에서 체크하면 빈 줄부터 채워집니다. 채운 뒤 현장에 맞게 고치세요. 사전조사 항목·상태도 칸을 누르면 고를 수 있는 목록이 나옵니다.</p>
         <table class="eq-risk"><thead><tr><th>작업내용</th><th>위험요인</th><th>안전대책</th></tr></thead><tbody>
           ${[0, 1, 2, 3].map(i => `<tr><td><input data-p="risks.${i}.work" value="${g('risks.' + i + '.work')}"></td><td><textarea rows="2" data-p="risks.${i}.hazard">${g('risks.' + i + '.hazard')}</textarea></td><td><textarea rows="2" data-p="risks.${i}.measure">${g('risks.' + i + '.measure')}</textarea></td></tr>`).join('')}
@@ -340,7 +340,7 @@
       </div>
       <div class="ed-right"><div class="fpv-tabs"><span class="muted small">인쇄 미리보기 (입력하면 바로 바뀜)</span>${[1, 2, 3].map(n => `<button type="button" class="${n === 1 ? 'on' : ''}" data-pvp="${n}">${n}쪽</button>`).join('')}</div><div class="sheets" id="eqPv"></div></div>
       </div>
-      <section class="card"><h2><span class="step">6</span>작업장소 및 운행경로 <small class="muted">회사 배치도 위에 장비·지휘자·유도자·작업원·동선·통제구역 표시 (PC에서)</small></h2>
+      <section class="card" data-pg="3"><h2><span class="step">6</span>작업장소 및 운행경로 <small class="muted">회사 배치도 위에 장비·지휘자·유도자·작업원·동선·통제구역 표시 (PC에서)</small></h2>
         <div id="eqMap"><div class="muted small">배치도 불러오는 중…</div></div></section>
       <div class="form-foot"><button class="btn big" data-save>저장</button></div>`;
     // 미리보기 (한 쪽씩)
@@ -354,7 +354,22 @@
         window.PrintKit.fitPdfText(pv); window.PrintKit.fitSheets(pv);
       }, 150);
     };
-    v.querySelectorAll('[data-pvp]').forEach(b => { b.onclick = () => { pvPage = +b.dataset.pvp; v.querySelectorAll('[data-pvp]').forEach(x => x.classList.toggle('on', x === b)); preview(); }; });
+    // 미리보기 쪽 바꾸기 — 퀵 메뉴(1·2·3쪽)를 누르면 그 쪽의 입력칸으로 이동, 입력·스크롤하면 그 쪽으로 자동 전환 (2026-12-06)
+    let hold = 0;
+    const setPage = (n, jump) => {
+      if (n !== pvPage) { pvPage = n; v.querySelectorAll('[data-pvp]').forEach(x => x.classList.toggle('on', +x.dataset.pvp === n)); preview(); }
+      if (jump) { const sec = v.querySelector(`[data-pg="${n}"]`); if (sec) { hold = Date.now() + 1200; K.scrollToEl(sec); } }
+    };
+    v.querySelectorAll('[data-pvp]').forEach(b => { b.onclick = () => setPage(+b.dataset.pvp, true); });
+    v.addEventListener('focusin', e => { const sec = e.target.closest('[data-pg]'); if (sec) { hold = Date.now() + 800; setPage(+sec.dataset.pg); } });
+    const onScroll = () => {
+      if (!document.body.contains(v)) return window.removeEventListener('scroll', onScroll);
+      if (Date.now() < hold) return;
+      const mid = window.innerHeight * 0.4;
+      const sec = [...v.querySelectorAll('[data-pg]')].find(x => { const r = x.getBoundingClientRect(); return r.top <= mid && r.bottom >= mid; });
+      if (sec) setPage(+sec.dataset.pg);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
     v.addEventListener('input', e => { const p = e.target.dataset.p; if (p) K.setPath(d, p, e.target.value); preview(); });
     v.addEventListener('change', e => {
       const el = e.target, p = el.dataset.p;
@@ -410,7 +425,7 @@
         if (K.markNeed(v, need)) return;
         const btns = v.querySelectorAll('[data-save]'); btns.forEach(x => { x.disabled = true; });
         try {
-          const body = Object.assign({}, d, { id: id || null }); ['project', 'driverEdu', 'appr', 'link'].forEach(k => delete body[k]);
+          const body = Object.assign({}, d, { id: id || null, checks: ['', '', '', '', ''] }); ['project', 'driverEdu', 'appr', 'link'].forEach(k => delete body[k]);
           const r = await window.api('saveEquip', ctx.token, body);
           toastMsg('저장했습니다.'); ctx.go('#/equip/' + r.id);
         } catch (e) { ctx.fail(e); } finally { btns.forEach(x => { x.disabled = false; }); }
